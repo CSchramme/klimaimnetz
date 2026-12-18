@@ -80,3 +80,44 @@ summary{cursor:pointer;font-weight:600}
 input[type=email]{width:100%;font:inherit;padding:13px 16px;border:2px solid #b9cdbd;border-radius:16px;background:var(--cream);color:var(--ink)}
 input[type=checkbox]{width:18px;height:18px;vertical-align:-3px;accent-color:var(--green)}
 label{margin-bottom:7px}
+
+/* ---------- Handy ---------- */
+@media(max-width:640px){
+  body{font-size:16px}
+  .top{height:auto;flex-wrap:wrap;padding:14px 0 6px;gap:8px 12px}
+  .logo{font-size:23px}
+  .who{width:100%;gap:6px 16px;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;padding:2px 0 6px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .who::-webkit-scrollbar{display:none}
+  .who .muted{display:none}
+  .who .ghost{margin-left:auto;padding:8px 16px}
+  main{padding-top:6px}
+  .lead{font-size:17px;margin:12px 0 20px}
+  .panel{padding:18px;border-radius:22px}
+  .grid{gap:12px}
+  .cols3,.cols4{grid-template-columns:1fr 1fr}
+  .stat strong{font-size:26px}
+  .stat span{font-size:13px}
+  .stat.panel{padding:16px}
+  .btn,.ghost{min-height:44px}
+  .btn.small,.ghost.small{min-height:44px;padding:10px 16px}
+  .tools{gap:8px}
+  .code.huge{font-size:clamp(44px,15vw,72px)}
+  .foot{flex-wrap:wrap;gap:10px 20px}
+  .scroll{margin:0 -6px}
+  th,td{padding:9px 6px;font-size:13px}
+  td{white-space:nowrap}
+  /* Antworten-Tabelle: Nummer ausblenden, damit CO₂ sichtbar bleibt */
+  .scroll th:first-child,.scroll td:first-child{display:none}
+}
+@media(max-width:640px){
+  .who{flex-wrap:wrap;overflow:visible;white-space:normal}
+  .who .ghost{margin-left:auto}
+  .tools .sp{display:none}
+  th,td{padding:9px 4px;font-size:12.5px}
+  th{white-space:nowrap}
+  td .ghost{min-height:34px;min-width:34px;padding:2px 8px}
+}
+
+[hidden]{display:none!important}
+@media(max-width:640px){form .btn[type=submit]{width:100%;justify-content:center}}
+@media(max-width:640px){.who{gap:4px 14px}.who a{padding:8px 0}.who .ghost{min-height:36px;padding:4px 14px}}

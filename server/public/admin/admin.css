@@ -13,3 +13,31 @@ a.attn{display:block;text-decoration:none;background:#fff0c9;border-color:#e8d08
 select{width:100%;font:inherit;padding:13px 16px;border:2px solid #b9cdbd;border-radius:16px;background:var(--cream);color:var(--ink)}
 input[type=search]{font:inherit;padding:10px 16px;border:2px solid #b9cdbd;border-radius:40px;background:var(--cream);color:var(--ink);width:100%}
 .btnlink{display:inline-block;text-decoration:none;font:600 14px 'Segoe UI',Arial,sans-serif}
+
+@media(max-width:640px){
+  .tabs{flex-wrap:nowrap;overflow-x:auto;margin:12px -4% 18px;padding:0 4% 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{flex:none;min-height:44px;white-space:nowrap}
+  h1{font-size:36px}
+  .slot{padding:12px 14px}
+  .keybox{font-size:14px}
+  .row>.grow{min-width:100%}
+  .row .btn{width:100%;justify-content:center}
+  /* Tabellen werden zu Karten: jede Zeile ein Block, Spaltennamen davor */
+  .scroll{padding:8px 14px;margin:0}
+  .scroll table,.scroll tbody,.scroll tr,.scroll td{display:block;width:100%}
+  .scroll thead{position:absolute;left:-9999px}
+  .scroll tr{padding:14px 0;border-bottom:1px solid var(--line)}
+  .scroll tr:last-child{border-bottom:0}
+  .scroll td{display:flex;justify-content:space-between;align-items:center;gap:14px;border:0;padding:4px 0;text-align:right!important;white-space:normal;font-size:15px}
+  .scroll td::before{content:attr(data-label);color:var(--soft);font-size:13px;font-weight:700;text-align:left;flex:none}
+  .scroll td:first-child{display:flex;font-weight:700;font-size:17px}
+  .scroll td[data-label=""]::before{content:none}
+  .scroll td[data-label=""]{justify-content:flex-start;flex-wrap:wrap;gap:8px;padding-top:10px}
+  td .code{font-size:20px}
+}
+@media(max-width:640px){
+  .scroll td:first-child::before{content:none}
+  .scroll td:first-child{justify-content:flex-start;flex-wrap:wrap;gap:8px}
+  .scroll td{font-size:15px}
+}

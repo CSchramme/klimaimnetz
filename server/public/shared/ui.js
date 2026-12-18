@@ -70,3 +70,17 @@ export function showCodeFullscreen(displayCode, name) {
   document.body.append(dlg);
   dlg.showModal();
 }
+
+/** Setzt bei allen Tabellenzellen den Spaltennamen als data-label (für die Kartenansicht auf dem Handy). */
+let labelQueued = false;
+function labelTables() {
+  labelQueued = false;
+  for (const table of document.querySelectorAll('table')) {
+    const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    for (const tr of table.querySelectorAll('tbody tr')) {
+      [...tr.children].forEach((td, i) => { if (td.dataset.label !== (heads[i] ?? '')) td.dataset.label = heads[i] ?? ''; });
+    }
+  }
+}
+new MutationObserver(() => { if (!labelQueued) { labelQueued = true; requestAnimationFrame(labelTables); } })
+  .observe(document.body, { childList: true, subtree: true });
