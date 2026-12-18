@@ -1,0 +1,13 @@
+{
+  "name": "klimaimnetz-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backend für klimaimnetz.de: Klassen-Codes, Antworten sammeln, Lehrkräfte-Dashboard",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test"
+  }
+}

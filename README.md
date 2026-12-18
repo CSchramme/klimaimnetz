@@ -1,0 +1,57 @@
+# klimaimnetz.de
+
+Website, Versionsarchiv und Backend für Klassen-Codes.
+
+```
+index.php, versions/, .well-known/   altes System (PHP), unverändert – Links auf /versions/… bleiben gültig
+versions/v0.9.0/                     neue Version der Website mit „Mit deiner Klasse teilen“
+server/                              Node.js-Backend + Lehrkräfte-Dashboard
+```
+
+## Wie es funktioniert
+
+1. Lehrkraft öffnet `/dashboard/`, erzeugt einen **Schlüssel** (ersetzt Login) und legt eine Klasse an → Klassen-Code wie `K7M-4PQ`.
+2. Schüler:innen geben den Code im CO₂-Check auf der Startseite ein und senden ihre drei Werte (Minuten pro Tag für Streaming, Scrollen, Videocalls) **anonym**.
+3. Das Dashboard zeigt live Durchschnitt, Median, Verteilung und Einzelantworten, mit CSV-Export. Klassen lassen sich schließen, Antworten löschen.
+
+Datenschutz: keine Namen, keine IP in der Datenbank, Beleg und Schlüssel nur als SHA-256-Hash gespeichert. Antworten werden nach `RETENTION_DAYS` (365) gelöscht. Die Datenschutzerklärung in v0.9.0 ist angepasst, enthält aber einen markierten Prüfhinweis für den Schuleinsatz.
+
+## Starten
+
+Voraussetzung: Node.js ≥ 22.13 (nutzt das eingebaute `node:sqlite`, **keine npm-Pakete nötig**).
+
+```bash
+cd server
+npm start          # http://127.0.0.1:3000
+npm test
+```
+
+Der Node-Server liefert auch die Website selbst aus (`/` = neueste Version, `/versions/` = Archiv mit allen alten Ständen), verhält sich dabei wie `index.php`. Konfiguration über Umgebungsvariablen, siehe `server/.env.example`.
+
+## Betrieb neben dem PHP-System
+
+Variante A: Node übernimmt alles (empfohlen). Reverse-Proxy auf `127.0.0.1:3000`, `TRUST_PROXY=1` setzen.
+
+Variante B: PHP/Apache liefert weiter `/` und `/versions/`, nur `/api` und `/dashboard` gehen an Node:
+
+```apache
+ProxyPass        /api       http://127.0.0.1:3000/api
+ProxyPass        /dashboard http://127.0.0.1:3000/dashboard
+```
+
+Neue Website-Versionen: Ordner `versions/vX.Y.Z/` mit `index.html` und `changelog.txt` anlegen. Die höchste Versionsnummer ist die Startseite.
+
+## API (Kurzfassung)
+
+| Methode | Pfad | Zugriff |
+|---|---|---|
+| GET | `/api/join/:code` | öffentlich: Klassenname, offen/geschlossen |
+| POST | `/api/join/:code/responses` | öffentlich: `{streaming, scrolling, videocalls, receipt?}` (Minuten 0–720) |
+| POST | `/api/teachers` | Schlüssel erzeugen (mit `ADMIN_TOKEN`: Header `X-Admin-Token`) |
+| GET | `/api/me` | Lehrkraft: eigene Klassen |
+| POST | `/api/classes` | Lehrkraft: `{name}` |
+| GET/PATCH/DELETE | `/api/classes/:code` | Lehrkraft: Details + Auswertung / `{name?, open?}` / löschen |
+| GET | `/api/classes/:code/export.csv` | Lehrkraft |
+| DELETE | `/api/classes/:code/responses[/:id]` | Lehrkraft |
+
+Lehrkräfte-Endpunkte erwarten `Authorization: Bearer <Schlüssel>`.

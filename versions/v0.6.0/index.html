@@ -1,0 +1,203 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EcoByte.de – Dein digitaler Fußabdruck</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:22px}body{margin:0;background:#faf8f1;color:#193d32;font:17px/1.55 'Segoe UI',Arial,sans-serif}a{color:inherit;text-decoration:none}header,nav,.logo,.btn,.row,footer{display:flex;align-items:center}header,main,.wrap,footer{width:min(88%,1240px);margin:auto}header,footer,.row{justify-content:space-between}header{height:100px}nav{gap:38px;font-size:15px;font-weight:600}nav a:hover,summary:hover{color:#347652}.logo{font:bold 30px Arial;letter-spacing:-1.6px}.logo i{width:37px;height:31px;background:#27744b;border-radius:90% 8% 85% 20%;transform:rotate(-9deg);margin-right:9px;position:relative}.logo i:after{content:'';position:absolute;left:-4px;bottom:7px;width:36px;height:4px;transform:rotate(-31deg);background:#faf8f1;border-radius:100%}.logo i:before{content:'';position:absolute;right:-2px;top:-3px;background:#faf8f1;width:10px;height:10px;box-shadow:-2px -3px #faf8f1,5px -5px #69ae42}.logo span{color:#418258}.btn{display:inline-flex;justify-content:center;gap:19px;border-radius:40px;padding:17px 27px;background:#193d32;color:white;font-weight:600;transition:.25s}.btn:hover{transform:translateY(-4px);box-shadow:0 8px 0 #9bcc75}.btn b{font:24px/1 Arial}header .btn{font-size:15px;padding:13px 22px;gap:12px}
+main{display:grid;grid-template-columns:50% 50%;align-items:center;padding:clamp(44px,5vw,86px) 0 7vw}h1,h2,h3{font-family:Arial,sans-serif;letter-spacing:-.06em;line-height:1.04;margin:0}h1{font-size:clamp(48px,5.95vw,84px);font-weight:750}em{font-style:normal;position:relative;white-space:nowrap}em:before{content:'';position:absolute;inset:66% -2% 2%;background:#c9ed86;transform:rotate(-2deg);border-radius:80% 16% 65% 20%;z-index:-1;animation:mark 1s both;transform-origin:left}@keyframes mark{from{transform:scaleX(0)}}main p{max-width:475px;font-size:clamp(17px,1.4vw,20px);color:#445e53;margin:30px 0 32px}.actions{display:flex;align-items:center;gap:27px}.more{font-weight:600;font-size:16px;border-bottom:1px solid}.more:hover{color:#478356}canvas{width:108%;margin-left:-5%;display:block;cursor:pointer}main article{animation:up .75s both}@keyframes up{from{opacity:0;transform:translateY(25px)}}
+section{padding:80px 0}#ablauf{background:#e2f2e3;border-radius:54px 54px 0 0;text-align:center}h2{font-size:clamp(35px,4vw,56px)}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:45px}.grid article,.panel{border-radius:28px;padding:34px;background:#fffef9}.grid article{transition:.3s}.grid article:hover{transform:translateY(-7px)}h3{font-size:26px;letter-spacing:-.04em}.grid p{margin-bottom:0}.icon{display:inline-grid;place-items:center;width:60px;height:60px;border-radius:21px;background:#c9ed86;margin-bottom:24px;font:bold 29px Arial;transform:rotate(-6deg)}article:nth-child(2) .icon{background:#f2c6a7}article:nth-child(3) .icon{background:#c7e6fb}
+.calc{display:grid;grid-template-columns:1.2fr 1fr;gap:25px;margin-top:36px}.panel{border:1px solid #d5e0d3}.result{background:#193d32;color:white;display:flex;flex-direction:column;justify-content:center}.result strong{font:bold clamp(38px,4vw,60px) Arial;color:#c9ed86;letter-spacing:-.05em;margin:12px 0}.result p{margin-bottom:0}input{width:100%;margin:12px 0 22px;accent-color:#28784d;cursor:pointer}label{font-weight:600}summary{cursor:pointer;font-weight:600}details{padding:22px 0;border-bottom:1px solid #c8d6ca}#tipps{padding-top:22px}#tipps h2{margin-bottom:24px}footer{padding:36px 0;border-top:1px solid #cad7cc}
+:root{--ease:cubic-bezier(.22,1,.36,1);scrollbar-gutter:stable}
+.grid article,.panel{transition:transform .48s var(--ease),opacity .65s ease,translate .8s var(--ease)}
+.pending{opacity:0;translate:0 20px}
+.grid article:nth-child(2){transition-delay:0s,.07s,.07s}
+.grid article:nth-child(3){transition-delay:0s,.14s,.14s}
+.grid article:hover{transform:translateY(-5px)}
+.icon,.btn,.btn b{transition:transform .46s var(--ease),box-shadow .45s var(--ease)}
+.grid article:hover .icon{transform:rotate(0) scale(1.05)}
+.btn:hover b{transform:translateX(3px)}
+main article{animation:up .78s var(--ease) backwards;isolation:isolate}
+em:before{animation:mark .95s var(--ease) .15s both}
+#total,output{font-variant-numeric:tabular-nums}
+footer,.legal{display:flex;flex-wrap:wrap;gap:18px;align-items:center}
+.legal a,dialog a{overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:4px}
+dialog{border:none;border-radius:26px;background:#faf8f1;color:inherit;padding:0;width:min(92vw,660px);max-height:84dvh;overscroll-behavior:contain}
+dialog[open]{animation:up .38s var(--ease)}
+dialog::backdrop{background:#102e26a8}
+body:has(dialog[open]){overflow:hidden}
+dialog form{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;padding:20px 5%;background:#faf8f1;border-bottom:1px solid #d5e0d3;gap:6px}
+dialog h2{font-size:clamp(20px,5.6vw,34px);overflow-wrap:anywhere}
+dialog button{background:#193d32;color:white;font-size:23px;border:0;border-radius:50%;width:38px;flex:none;height:38px;cursor:pointer}
+dialog article{padding:5%}dialog h3{margin:22px 0 8px;font-size:22px}dialog p{margin:8px 0}address{font-style:normal}mark{background:#ffe0c5;color:inherit}
+@media(hover:none){.grid article:hover,.btn:hover{transform:none;box-shadow:none}}
+
+@media(max-width:940px){nav{display:none}.actions{gap:16px;flex-wrap:wrap}.grid article,.panel{padding:23px}main{grid-template-columns:54% 46%}.grid{gap:12px}}
+@media(max-width:760px){header{height:78px}.logo{font-size:24px}.logo i{zoom:.8}header .btn{font-size:13px;padding:11px 15px;gap:6px}header b{display:none}main,.grid,.calc{grid-template-columns:1fr}main{padding:36px 0 24px}h1{font-size:clamp(39px,11.3vw,67px)}main p{margin:22px 0 24px}.actions .btn{font-size:15px;padding:15px 19px;gap:10px}.more{font-size:14px}canvas{width:100%;max-width:480px;margin:12px auto 0}section{padding:52px 0}#ablauf{border-radius:32px 32px 0 0}.grid{margin-top:28px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+<style>
+.logo i{display:none}.brandmark{width:1.43em;height:1.43em;margin-right:8px;transition:transform .65s var(--ease)}.logo:hover .brandmark{transform:rotate(-12deg)}
+header nav{gap:24px}.mobilelinks{display:none}
+#reise{background:#123a30;color:#faf8f1;border-radius:38px;margin:0 auto 70px;padding:clamp(22px,4vw,60px);overflow:hidden;position:relative}
+#reise h2{max-width:760px;font-size:clamp(31px,4vw,55px)}#reise p{max-width:700px;color:#dcece3;margin-bottom:0}
+#reise svg{width:100%;display:block;overflow:visible;margin:12px auto}
+#reise .row{flex-wrap:wrap;gap:12px}
+#reise a{color:#c9ed86;font-weight:600}
+#reise button{background:#c9ed86;color:#123a30;border:0;border-radius:40px;padding:12px 19px;font:600 15px 'Segoe UI',sans-serif;cursor:pointer;transition:transform .4s var(--ease)}
+#reise button:hover{transform:scale(1.05)}
+.stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 36px;text-align:center;gap:6px;font-size:clamp(13px,1.55vw,22px);font-weight:650}
+.stages span{transition:color .4s}.stages .live{color:#c9ed86}
+#reise svg g{transform-box:fill-box;transform-origin:center}
+#reise .trace{stroke-linecap:round;stroke-dasharray:1 1;stroke-dashoffset:1}
+.page{min-height:70vh;padding:54px 0 80px;animation:up .6s var(--ease)}
+.page h1{font-size:clamp(38px,6vw,78px);max-width:950px;margin:32px 0}
+.page>p{font-size:20px;max-width:710px}.page .grid{margin:38px 0}.page .btn{margin-top:24px}
+.page .grid article{border:1px solid #d5e0d3}.page h3{margin-bottom:18px}
+.page a:not(.btn){text-decoration:underline;text-underline-offset:4px}
+[hidden]{display:none!important}
+@media(max-width:1050px){header nav{display:none}.mobilelinks{display:flex;justify-content:center;gap:22px;font-size:14px;font-weight:600}}
+@media(max-width:650px){#reise{width:94%;border-radius:26px;margin-bottom:24px}#reise svg{width:111%;margin:16px -5.5% 2px}.stages{margin:0 -5.5% 24px;gap:0;line-height:1.2;font-size:clamp(11px,3.2vw,15px)}.stages span{hyphens:manual;overflow-wrap:anywhere;padding:0 2px}#reise p{font-size:16px}.page{padding-top:30px}.mobilelinks{gap:15px}}
+</style><header id="oben"><a class="logo" href="#oben"><svg class="brandmark" viewBox="0 0 48 48" aria-hidden="true"><path fill="#193d32" d="M3 28C3 10 16 6 36 6v9h9c0 20-9 30-25 30C10 45 3 38 3 28Z"/><path d="M10 40 29 21M20 30V19M20 30h12" fill="none" stroke="#c9ed86" stroke-width="4" stroke-linecap="round"/><rect x="39" y="2" width="8" height="8" rx="2" fill="#65ae4a"/><rect x="29" y="11" width="6" height="6" rx="1" fill="#c9ed86"/></svg>EcoByte<span>.de</span></a><nav><a href="#ablauf">So funktioniert’s</a><a href="#check">CO₂-Rechner</a><a href="#wissen">Wissen</a><a href="#ratgeber">Tipps</a></nav><a class="btn" href="#check">Check starten <b>↗</b></a></header><div class="mobilelinks"><a href="#reise">Strom &amp; CO₂</a><a href="#wissen">Wissen</a><a href="#ratgeber">Tipps</a></div>
+<main><article><h1>Dein digitaler<br>Fußabdruck.<br><em>Echt sichtbar.</em></h1><p>Wie viel CO₂ steckt in deinem digitalen Alltag? Entdecke, was Streamen, Scrollen und Videocalls ausmachen und wie du CO₂ sparen kannst.</p><div class="actions"><a class="btn" href="#check">CO₂-Check starten <b>→</b></a><a class="more" href="#ablauf">So geht’s ↓</a></div></article><canvas width="1320" height="1160" role="img" aria-label="Eine lächelnde Erde mit Kopfhörern, umgeben von schwebenden App-Symbolen"></canvas></main>
+<section class="wrap" id="reise"><h2>Wie wird aus einem Klick CO₂?</h2>
+<p>Dein Handy schickt eine Videoanfrage ans Rechenzentrum. Die Server dort brauchen Strom. Wird dieser Strom aus Kohle erzeugt, entsteht im Kraftwerk CO₂.</p>
+<svg viewBox="0 0 1280 302" role="img" aria-label="Das Handy sendet eine Anfrage nach rechts zum Rechenzentrum. Das Kraftwerk liefert Strom nach links zum Rechenzentrum und stößt CO₂ aus, dargestellt rechts als Wolke.">
+<defs><radialGradient id="halo"><stop stop-color="#bafa89" stop-opacity=".24"/><stop offset="1" stop-color="#c9ed86" stop-opacity="0"/></radialGradient><linearGradient id="screen" x2="1" y2="1"><stop stop-color="#b5ecfe"/><stop offset="1" stop-color="#ac9aec"/></linearGradient></defs>
+<circle cx="160" cy="155" r="152" fill="url(#halo)"/><ellipse cx="160" cy="268" rx="90" ry="9" fill="#09291f"/><circle cx="480" cy="155" r="152" fill="url(#halo)"/><ellipse cx="480" cy="268" rx="90" ry="9" fill="#09291f"/><circle cx="800" cy="155" r="152" fill="url(#halo)"/><ellipse cx="800" cy="268" rx="90" ry="9" fill="#09291f"/><circle cx="1120" cy="155" r="152" fill="url(#halo)"/><ellipse cx="1120" cy="268" rx="90" ry="9" fill="#09291f"/><g fill="none" stroke="#9ce5ff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path id="wire1" d="M240 153H377" stroke-opacity=".6" stroke-dasharray="4 12"/><path class="trace" pathLength="1" d="M240 153H377"/><path d="M352 131 l25 22 -25 22"/></g><g fill="none" stroke="#ffe17f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path id="wire2" d="M688 153H583" stroke-opacity=".6" stroke-dasharray="4 12"/><path class="trace" pathLength="1" d="M688 153H583"/><path d="M608 131 l-25 22 25 22"/></g><g fill="none" stroke="#d4c8f7" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path id="wire3" d="M907 153H980" stroke-opacity=".6" stroke-dasharray="4 12"/><path class="trace" pathLength="1" d="M907 153H980"/><path d="M955 131 l25 22 -25 22"/></g><g id="rack"><rect x="399" y="58" width="162" height="190" rx="19" fill="#a2d8be" stroke="#09291f" stroke-width="6"/><g transform="translate(0 0)"><rect x="410" y="77" width="140" height="46" rx="10" fill="#326458" stroke="#09291f" stroke-width="5"/><path d="M427 92h49m-49 14h30" fill="none" stroke="#aadecf" stroke-width="6" stroke-linecap="round"/><circle cx="509" cy="100" r="6" fill="#c9ed86"/><circle class="led" cx="530" cy="100" r="6" fill="#ffe17f"/></g><g transform="translate(0 54)"><rect x="410" y="77" width="140" height="46" rx="10" fill="#326458" stroke="#09291f" stroke-width="5"/><path d="M427 92h49m-49 14h30" fill="none" stroke="#aadecf" stroke-width="6" stroke-linecap="round"/><circle cx="509" cy="100" r="6" fill="#c9ed86"/><circle class="led" cx="530" cy="100" r="6" fill="#ffe17f"/></g><g transform="translate(0 108)"><rect x="410" y="77" width="140" height="46" rx="10" fill="#326458" stroke="#09291f" stroke-width="5"/><path d="M427 92h49m-49 14h30" fill="none" stroke="#aadecf" stroke-width="6" stroke-linecap="round"/><circle cx="509" cy="100" r="6" fill="#c9ed86"/><circle class="led" cx="530" cy="100" r="6" fill="#ffe17f"/></g></g><g id="phoneFloat"><g transform="rotate(-10 160 150)" stroke="#0a2b23" stroke-width="6">
+<rect x="105" y="49" width="116" height="207" rx="26" fill="#639784"/><rect x="98" y="43" width="116" height="207" rx="26" fill="#fffdf3"/><rect x="108" y="53" width="96" height="186" rx="18" fill="url(#screen)" stroke-width="3"/>
+<path d="M142 63h27M137 226h38" stroke-linecap="round"/>
+<circle cx="156" cy="141" r="31" fill="#faf8f1" stroke-width="4"/><path id="play" fill="#193d32" stroke="none" d="M148 126 170 141 148 156Z"/>
+<path d="M121 199h70" stroke="#fff" stroke-linecap="round"/><path id="progress" d="M121 199h70" stroke-linecap="round" pathLength="1" stroke-dasharray="1 1"/></g></g>
+<g transform="translate(320 0)"><g stroke="#0b3027" stroke-width="6" stroke-linejoin="round">
+<path d="M488 222 498 83H539L550 222" fill="#fff3d4"/><path d="M497 99h44l2 23h-48Z M493 145h51l2 22h-55Z" fill="#ff956e" stroke="none"/>
+<rect x="491" y="72" width="55" height="17" rx="5" fill="#ffad85"/>
+<path d="M383 249V154l61 32v-32l61 32v-32l62 32v63Z" fill="#f3bf97"/>
+<path d="M383 249v-17h184v17Z" fill="#c5805f"/><path d="M401 205h20m42 0h20m42 0h20" stroke-width="14" stroke-linecap="round"/>
+<path id="bolt" d="M439 43 394 110h30l-11 42 57-72h-34l17-37Z" fill="#ffe17f" stroke-width="4"/></g>
+<g id="cloudFloat"><path d="M758 213C679 213 669 115 735 106 757 35 851 48 862 110 939 111 934 213 872 213Z" fill="#d4c8f7" stroke="#0b3027" stroke-width="6"/>
+<text x="805" y="173" font-size="68" letter-spacing="-4" font-family="Arial" font-weight="bold" text-anchor="middle" fill="#193d32">CO<tspan dy="13" font-size="44">2</tspan></text></g>
+</g><g fill="#ffe17f"><path d="m66 76 6 17 16 5-16 5-6 17-6-17-16-5 16-5Z"/><path d="m1215 46 6 17 16 5-16 5-6 17-6-17-16-5 16-5Z"/></g>
+<g fill="#fff9cd" style="filter:drop-shadow(0 0 7px #c9ed86)"><circle id="spark1" r="8"/><circle id="spark2" r="8"/><circle id="spark3" r="8"/></g>
+</svg><div class="stages"><span>Handy</span><span>Rechen&shy;zentrum</span><span>Strom&shy;erzeugung</span><span>CO₂</span></div>
+<div class="row"><a href="#wissen">Mehr zum Strommix →</a><button type="button" id="pause">Animation pausieren</button></div></section><section id="ablauf"><div class="wrap"><h2>So funktioniert’s</h2><div class="grid"><article><div class="icon">◷</div><h3>Zeit eintragen</h3><p>Wie lange bist du täglich online? Ein Blick in deine Bildschirmzeit hilft dir beim Schätzen.</p></article><article><div class="icon">▥</div><h3>Wirkung sehen</h3><p>Bewege die Regler und sieh direkt, wie sich dein geschätzter CO₂-Wert verändert.</p></article><article><div class="icon">✦</div><h3>Tipps ausprobieren</h3><p>Entdecke eine kleine Änderung, die zu deinen Gewohnheiten passt.</p></article></div></div></section>
+<section class="wrap" id="check"><h2>Dein CO₂-Check</h2><p>Stell deine tägliche Nutzung ein. Alle Angaben bleiben in deinem Browser.</p><div class="calc"><div class="panel" id="ranges"></div><div class="panel result" aria-live="polite">Pro Tag · Beispielrechnung<strong id="total"></strong><p id="hint"></p></div></div><details><summary>Wie wird das Beispiel berechnet?</summary><p>Diese Demo multipliziert deine Stunden mit frei gewählten Beispielwerten in Gramm CO₂ pro Stunde. Für Streaming sind es 60, fürs Scrollen 15 und für Videocalls 40. Diese Zahlen demonstrieren die Funktion und sind keine wissenschaftlich belegten Emissionsfaktoren. Für eine belastbare Schätzung müssten unter anderem Gerät, Strommix und Verbindung berücksichtigt werden.</p></details></section>
+<section id="tipps" class="wrap"><h2>Tipps für deinen Alltag</h2></section><div class="page wrap" id="wissen" hidden><a href="#reise">← Zur Animation</a><h1>Wo entsteht beim Streamen CO₂?</h1><p>Du tippst auf Play. Während dein Handy Bild und Ton wiedergibt, liefern Server die Videodaten über das Netz. Alle drei Stationen brauchen Strom.</p><div class="grid"><article><h3>Dein Gerät</h3>Display, Lautsprecher und Prozessor brauchen Energie. Ob du auf einem Handy oder einem großen Fernseher schaust, macht deshalb einen Unterschied.</article><article><h3>Netz und Server</h3>Ein Rechenzentrum hält das Video bereit. Über Leitungen und Funk kommt es bei dir an. Viele Menschen teilen sich diese Infrastruktur.</article><article><h3>Der Strommix</h3>Wind, Sonne, Kohle und Gas liefern Strom mit unterschiedlichen Emissionen. Die Mischung hängt vom Ort und der Uhrzeit ab. Dein Handy ist keinem einzelnen Kraftwerk zugeordnet.</article></div><p>Die Wolke steht symbolisch für CO₂. Das Gas selbst ist unsichtbar. Der Rechner verwendet Beispielwerte und kennt den tatsächlichen Strommix deiner Geräte und Dienste nicht.</p><a href="https://www.umweltbundesamt.de/system/files/medien/5750/publikationen/2021-06-17_texte_94-2021_green-cloud-computing.pdf" target="_blank" rel="noopener noreferrer">Umweltbundesamt · Green Cloud Computing (PDF) ↗</a><br><a class="btn" href="#check">Zum CO₂-Check →</a></div>
+<div class="page wrap" id="ratgeber" hidden><a href="#oben">← Zur Startseite</a><h1>Was passt zu deinem Alltag?</h1><p>Wähle eine Gewohnheit und probiere beim nächsten Mal eine kleine Änderung aus.</p><div class="grid"><article><h3>Serien schauen</h3>Öffne beim nächsten Video das Zahnrad und stelle die Qualität eine Stufe niedriger. Sieht das Bild auf deinem Handy immer noch gut aus? Dann kannst du die Einstellung beibehalten.</article><article><h3>Im Feed scrollen</h3>Suche in den App-Einstellungen nach „Datensparen“ oder „Autoplay“. So kannst du je nach App verhindern, dass Videos automatisch in hoher Auflösung laden.</article><article><h3>Im Videochat</h3>Wenn ihr gemeinsam ein Dokument lest, könnt ihr die Kameras für diese Zeit ausschalten. Für die nächste Gesprächsrunde schaltest du sie einfach wieder ein.</article></div><a class="btn" href="#check">Zeiten vergleichen →</a></div><footer><a class="logo" href="#oben"><svg class="brandmark" viewBox="0 0 48 48" aria-hidden="true"><path fill="#193d32" d="M3 28C3 10 16 6 36 6v9h9c0 20-9 30-25 30C10 45 3 38 3 28Z"/><path d="M10 40 29 21M20 30V19M20 30h12" fill="none" stroke="#c9ed86" stroke-width="4" stroke-linecap="round"/><rect x="39" y="2" width="8" height="8" rx="2" fill="#65ae4a"/><rect x="29" y="11" width="6" height="6" rx="1" fill="#c9ed86"/></svg>EcoByte<span>.de</span></a><div class="legal"><a href="#wissen">Wissen</a><a href="#ratgeber">Tipps</a><a href="#impressum">Impressum</a><a href="#datenschutz">Datenschutz</a></div><a href="#oben">Nach oben ↑</a></footer>
+<dialog id="impressum" aria-labelledby="impressumTitle"><form method="dialog"><h2 id="impressumTitle">Impressum</h2><button aria-label="Schließen">×</button></form><article><h3>Anbieter von EcoByte.de</h3><address>Christoph Schramme<br>c/o Kein Impressum GmbH<br>Helene-Lange-Straße 47<br>23558 Lübeck<br>Deutschland</address><p>E-Mail <a href="mailto:hallo@christoph-schramme.de">hallo@christoph-schramme.de</a></p><p><mark>[Weitere Möglichkeit zur direkten Kontaktaufnahme ergänzen]</mark></p></article></dialog><dialog id="datenschutz" aria-labelledby="datenschutzTitle"><form method="dialog"><h2 id="datenschutzTitle">Datenschutzerklärung</h2><button aria-label="Schließen">×</button></form><article><h3>Verantwortlicher</h3><address>Christoph Schramme<br>c/o Kein Impressum GmbH<br>Helene-Lange-Straße 47<br>23558 Lübeck<br>Deutschland</address><p>E-Mail <a href="mailto:hallo@christoph-schramme.de">hallo@christoph-schramme.de</a></p>
+<h3>Dein CO₂-Check</h3><p>Die eingegebenen Zeiten und Ergebnisse verarbeitet der Rechner ausschließlich in deinem Browser. Das Skript übermittelt sie an niemanden und speichert sie nicht dauerhaft. Du kannst die Seite ohne Angaben nutzen.</p>
+<h3>Cookies und Analyse</h3><p>Diese HTML-Datei setzt keine Cookies, nutzt keine Analysedienste und lädt weder externe Schriften noch andere externe Inhalte. Die Animation reagiert lokal auf deine Zeigerbewegungen.</p>
+<h3>Aufruf der Seite und Hosting</h3><p>Wenn du die Datei lokal öffnest, stellt sie keine Verbindung zu einem Webserver her. Beim Online-Aufruf benötigt der Webserver deine IP-Adresse und erhält technische Angaben wie den abgerufenen Pfad und Browserinformationen. Das dient der Auslieferung und dem sicheren Betrieb der Seite. Rechtsgrundlage ist unser berechtigtes Interesse an diesen Zwecken gemäß Art. 6 Abs. 1 Buchst. f DSGVO.</p>
+<p>Die Serverprotokolle werden für 30 Tage gespeichert und anschließend gelöscht.</p><p><mark>[Hostinganbieter, Serverstandort, Empfänger, protokollierte Daten und ggf. Drittlandübermittlung prüfen und ergänzen.]</mark></p>
+<h3>Kontakt</h3><p>Wenn du uns schreibst, verwenden wir deine Kontaktdaten und deine Nachricht zur Bearbeitung deiner Anfrage. Grundlage ist unser berechtigtes Interesse an der Beantwortung gemäß Art. 6 Abs. 1 Buchst. f DSGVO. Bei vertraglichen oder vorvertraglichen Anfragen gilt Art. 6 Abs. 1 Buchst. b DSGVO. Sobald die Daten dafür nicht mehr erforderlich sind, löschen wir sie, sofern keine gesetzlichen Aufbewahrungspflichten bestehen.</p>
+<h3>Deine Rechte</h3><p>Du kannst unter den gesetzlichen Voraussetzungen Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit verlangen. Wende dich dafür an den oben genannten Kontakt. Du kannst dich auch bei einer Datenschutzaufsichtsbehörde beschweren, etwa an deinem Wohnort.</p>
+<h3>Widerspruch</h3><p>Werden Daten aufgrund berechtigter Interessen verarbeitet, kannst du aus Gründen deiner besonderen Situation jederzeit widersprechen. Wir verarbeiten die Daten dann nur weiter, wenn zwingende schutzwürdige Gründe überwiegen oder wir sie für Rechtsansprüche benötigen.</p></article></dialog>
+<script>
+const names=['Streaming','Scrollen','Videocalls'],tips=['Auf dem kleinen Handydisplay reicht dir vielleicht eine niedrigere Videoauflösung. Probier sie bei der nächsten Folge aus.','Schalte Autoplay aus. So laden Videos erst beim Antippen, wenn die App diese Einstellung unterstützt.','Wenn du im Gespräch nur zuhörst, kannst du die Kamera ausschalten und die Videoübertragung sparen.'];
+names.forEach((name,i)=>{
+ranges.insertAdjacentHTML('beforeend','<label class="row" for="r'+i+'">'+name+'<output></output></label><input id="r'+i+'" type="range" min="0" max="720" step="15" value="'+[120,90,30][i]+'">');
+tipps.insertAdjacentHTML('beforeend','<details><summary>'+name+'</summary><p>'+tips[i]+'</p></details>')});
+function update(){let parts=[...document.querySelectorAll('input')].map((el,i)=>{let n=+el.value;el.previousElementSibling.lastChild.textContent=Math.floor(n/60)+' h '+n%60+' min';return n*[60,15,40][i]/60});let sum=parts.reduce((a,b)=>a+b);total.textContent=sum.toLocaleString('de-DE')+' g CO₂';hint.textContent=sum?tips[parts.indexOf(Math.max(...parts))]:'Bewege einen Regler für deinen ersten Tipp.'}
+ranges.oninput=update;update();
+
+const io=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.remove('pending');io.unobserve(e.target)}}),{rootMargin:'0px 0px 40px'});
+document.querySelectorAll('.grid article,.panel').forEach(el=>{if(el.getBoundingClientRect().top>innerHeight){el.classList.add('pending');io.observe(el)}});
+
+const cv=document.querySelector('canvas'),c=cv.getContext('2d'),ink='#153b31',lime='#ace571',cream='#faf8f1',motion=matchMedia('(prefers-reduced-motion: reduce)');
+c.scale(2,2);c.lineJoin=c.lineCap='round';
+function paint(f,w=0,s=ink){if(f){c.fillStyle=f;c.fill()}if(w){c.lineWidth=w;c.strokeStyle=s;c.stroke()}}
+function path(d,f,w,s){let a=paths.get(d);if(!a){a=new Path2D(d);paths.set(d,a)};if(f){c.fillStyle=f;c.fill(a)}if(w){c.lineWidth=w;c.strokeStyle=s||ink;c.stroke(a)}}
+function oval(x,y,r,h,f,w){c.beginPath();c.ellipse(x,y,r,h,0,0,7);paint(f,w)}
+function box(x,y,w,h,r,f,b){c.beginPath();c.roundRect(x,y,w,h,r);paint(f,b)}
+function at(x,y,r,fn){c.save();c.translate(x,y);c.rotate(r);fn();c.restore()}
+const paths=new Map();
+let mx=0,my=0,tx=0,ty=0,bounce=-10,clock=0,prev=null,frame=0,visible=false;
+cv.onpointermove=e=>{let b=cv.getBoundingClientRect();tx=(e.clientX-b.left)/b.width-.5;ty=(e.clientY-b.top)/b.height-.5};cv.onpointerleave=()=>tx=ty=0;cv.onclick=()=>{if(clock-bounce>.74&&!motion.matches)bounce=clock};
+function draw(ms){
+const dt=prev===null?0:Math.min(.04,(ms-prev)/1000);prev=ms;
+clock+=dt;
+const k=1-Math.exp(-dt*9);mx+=(tx-mx)*k;my+=(ty-my)*k;
+let t=clock,lift=Math.sin(t*1.25)*6,j=t-bounce;
+c.clearRect(0,0,660,580);
+oval(330,526,129+lift,13,'#dfe8cf');
+at(327,292,-.41,()=>{c.setLineDash([6,10]);oval(0,0,305,173,null,1.8);c.setLineDash([])});
+at(330,290+lift-(j>=0&&j<.74?32*Math.sin(Math.PI*j/.74)**2:0),-.1+.025*Math.sin(t),()=>{
+path('M-196 10C-216 -281 211 -281 196 10',null,31);path('M-196 10C-216 -281 211 -281 196 10',null,20,'#41745b');
+oval(0,0,177,177,'#9bdae6',5);
+c.save();c.clip();
+path('M-190 -80 Q-103 -216 15 -188 L38 -152 Q32 -126 1 -129 C-45 -134 -5 -97 -52 -94 Q-81 -92 -80 -66 C-80 -36 -132 -60 -126 -18 Q-124 0 -151 0 L-193 -34Z',lime,3.8);
+path('M181 -128 L117 -140 C121 -113 65 -114 86 -83 Q93 -72 120 -70 C155 -63 118 -36 171 -29 L198 1Z',lime,3.8);
+path('M-181 6 C-125 9 -150 42 -94 56 Q-32 64 -69 102 C-90 119 -62 137 -109 158 L-190 100Z',lime,3.8);
+path('M193 25 C171 20 165 51 130 47 C87 41 110 81 64 85 C29 91 20 121 51 136 Q74 145 61 189 L192 168Z',lime,3.8);
+oval(10,-100,9,6,lime,3);oval(-9,-87,5,4,lime,3);
+path('M-174 -48 C-156 152 77 218 175 -32 Q191 190 -5 200 Q-216 188 -174 -48','#103d3520');
+path('M-134 -79 Q-118 -109 -93 -121 M-76 -130 L-66 -134',null,8,'#ffffffaa');c.restore();
+for(let s of [-1,1])at(s*182,15,s*.08,()=>{box(-34,-62,68,124,29,ink,4);box(s*13-23,-51,46,102,21,'#46775e',4);box(s*18-14,-39,28,78,14,'#244e40',3);path('M-9 -44 Q-4 -54 8 -50',null,4,'#a8cdb5')});
+at(mx*15,my*12,0,()=>{
+for(let s of [-1,1]){oval(s*85,18,21,11,'#ffac91');oval(s*56,-8,10,19-17*Math.max(0,1-Math.abs(t%4-3.8)/.145)**2,ink)}
+path('M-25 16 C-17 48 18 48 26 16',null,7)});
+});
+function sticker(x,y,r,f,n,fn){at(x+mx*13,y+9*Math.sin(t*1.35+n),r+.045*Math.sin(t+n),()=>{box(-43,-39,93,93,26,ink);box(-46,-46,92,92,26,f,4);fn()})}
+sticker(109,139,-.24,'#ffb38f',0,()=>path('M-12 -20 Q-17 -23 -17 -16 V16 Q-17 23 -11 20 L21 4 Q28 0 21 -4Z',ink));
+sticker(548,109,.22,'#d3c2fc',2,()=>{box(-26,-17,35,34,8,ink);path('M13 -8 L28 -16 V16 L13 8Z',ink)});
+sticker(559,391,.19,'#c9ed86',4,()=>{box(-26,-20,52,37,14,ink);path('M-15 12V26L2 14',ink);for(let x of [-12,0,12])oval(x,-2,3,3,cream)});
+sticker(108,412,-.19,'#ffdc76',6,()=>{path('M-12 13 V-16 L18 -22 V8',null,6);oval(-19,15,10,8,ink);oval(11,10,10,8,ink)});
+for(let [x,y,a] of [[219,62,1],[37,291,.76],[603,239,1],[442,502,.8],[177,499,.55],[468,55,.52]])at(x,y,.16*Math.sin(t+x),()=>{let z=a*(1+.14*Math.sin(3*t+x));c.scale(z,z);path('M0 -21 Q3 -3 16 0 Q3 3 0 21 Q-3 3 -16 0 Q-3 -3 0 -21','#ffdc76',3)});
+if(!motion.matches&&visible&&!document.hidden)frame=requestAnimationFrame(draw)}
+function resume(){cancelAnimationFrame(frame);prev=null;if(visible&&!document.hidden){if(motion.matches){clock=mx=my=0;bounce=-10}frame=requestAnimationFrame(draw)}}
+motion.onchange=resume;document.addEventListener('visibilitychange',resume);
+new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;resume()},{rootMargin:'100px'}).observe(cv);
+document.querySelectorAll('details').forEach(d=>{
+let anim;
+d.querySelector('summary').onclick=e=>{
+e.preventDefault();
+const from=d.getBoundingClientRect().height,open=anim?!anim.want:!d.open;
+if(anim)anim.cancel();
+d.open=open;
+const to=d.getBoundingClientRect().height;
+if(motion.matches){anim=null;return}
+d.open=true;d.style.overflow='hidden';
+anim=d.animate([{height:from+'px'},{height:to+'px'}],{duration:380,easing:'cubic-bezier(.22,1,.36,1)'});
+anim.want=open;anim.onfinish=()=>{d.open=open;anim=null;d.style.overflow=''};
+}});
+
+
+function showLegal(){let el=document.getElementById(location.hash.slice(1));document.querySelectorAll('dialog[open]').forEach(x=>{if(x!==el)x.close()});if(el instanceof HTMLDialogElement&&!el.open)el.showModal()}
+document.querySelectorAll('dialog').forEach(el=>{
+el.onclose=()=>{if(location.hash==='#'+el.id)history.replaceState(null,'',location.href.split('#')[0]+(document.querySelector('.page:not([hidden])')?'#'+document.querySelector('.page:not([hidden])').id:''))};
+el.onclick=e=>{if(e.target===el)el.close()};
+});
+window.addEventListener('hashchange',showLegal);showLegal();
+const scene=document.getElementById('reise'),pauseBtn=document.getElementById('pause');
+let home=[...document.querySelectorAll('main,body>section')],pages=[...document.querySelectorAll('.page')];
+function route(){
+let id=location.hash.slice(1),active=pages.find(p=>p.id===id);
+if(['impressum','datenschutz'].includes(id))return;
+let wasPage=pages.some(p=>!p.hidden);
+home.forEach(p=>p.hidden=!!active);
+pages.forEach(p=>p.hidden=p!==active);
+document.title='EcoByte.de – '+(active?active.querySelector('h1').textContent:'Dein digitaler Fußabdruck');
+if(active||wasPage)window.scrollTo({top:active?0:Math.max(0,(document.getElementById(id)?.getBoundingClientRect().top||0)+scrollY-20),behavior:'instant'});
+}
+window.addEventListener('hashchange',route);route();
+let running=!motion.matches,seen=false,raf=0,last=null,elapsed=0;
+const lights=scene.querySelectorAll('.led');const tracks=[1,2,3].map(n=>{const line=document.getElementById('wire'+n),len=line.getTotalLength();return {points:Array.from({length:301},(_,i)=>line.getPointAtLength(len*i/300)),dot:document.getElementById('spark'+n),trace:scene.querySelectorAll('.trace')[n-1]}});
+const stages=scene.querySelectorAll('.stages span'),clamp=x=>Math.min(1,Math.max(0,x)),ease=x=>.5-.5*Math.cos(Math.PI*clamp(x));
+const phone=document.getElementById('phoneFloat'),cloud=document.getElementById('cloudFloat'),boltEl=document.getElementById('bolt'),bar=document.getElementById('progress');
+function renderScene(t){
+let fade=1-ease((t-6.1)/.9);
+tracks.forEach(({points,dot,trace},i)=>{
+let x=clamp((t-[.35,2.4,3.45][i])/1.5),p=ease(x),a=p*300,j=Math.min(299,Math.floor(a)),l=points[j],r=points[j+1];
+dot.setAttribute('cx',l.x+(r.x-l.x)*(a-j));dot.setAttribute('cy',l.y+(r.y-l.y)*(a-j));
+dot.style.opacity=Math.sin(Math.PI*x)**.5;trace.style.strokeDashoffset=1-p;trace.style.opacity=fade;
+});
+let phase=t*Math.PI*2/7;
+phone.style.transform='translateY('+(-7*Math.sin(phase*2))+'px) rotate('+2*Math.sin(phase)+'deg)';
+bar.style.strokeDashoffset=1-ease(t/5)*fade;
+boltEl.style.transform='scale('+(1+.23*Math.sin(Math.PI*clamp((t-2.25)/1.25))**2)+')';
+cloud.style.transform='translateY('+(-8*Math.sin(phase))+'px) scale('+(1+.12*Math.sin(Math.PI*clamp((t-4.3)/1.7))**2)+')';
+lights.forEach((light,i)=>light.style.opacity=.32+.68*(.5+.5*Math.sin(phase*5-i*1.6)));
+stages.forEach((s,i)=>s.classList.toggle('live',i===(t<1.6?0:t<2.4?1:t<3.8?2:t<4.8?1:3)));
+}
+function tick(now){if(last!==null)elapsed=(elapsed+Math.min(45,now-last))%7000;last=now;renderScene(elapsed/1000);raf=requestAnimationFrame(tick)}
+function sync(){cancelAnimationFrame(raf);last=null;pauseBtn.textContent=running?'Animation pausieren':'Animation starten';if(seen&&running&&!document.hidden)raf=requestAnimationFrame(tick)}
+pauseBtn.onclick=()=>{running=!running;sync()};
+motion.addEventListener('change',()=>{running=!motion.matches;sync()});
+document.addEventListener('visibilitychange',sync);new IntersectionObserver(([entry])=>{seen=entry.isIntersecting;sync()}).observe(scene);
+renderScene(running?0:5.5);sync();</script></html>

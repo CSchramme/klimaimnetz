@@ -1,0 +1,2 @@
+Klassen-Code für Antworten
+Mit einem Klassen-Code schicken Schülerinnen und Schüler ihre Werte anonym an ihre Lehrkraft. Lehrkräfte sehen die Antworten im Dashboard unter /dashboard/.
