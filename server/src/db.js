@@ -13,14 +13,6 @@ CREATE TABLE IF NOT EXISTS teachers (
   created_at TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS admins (
-  id         INTEGER PRIMARY KEY,
-  key_hash   TEXT NOT NULL UNIQUE,
-  name       TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  last_seen  TEXT
-);
-
 CREATE TABLE IF NOT EXISTS classes (
   id         INTEGER PRIMARY KEY,
   code       TEXT NOT NULL UNIQUE,
@@ -62,6 +54,14 @@ CREATE TABLE IF NOT EXISTS email_tokens (
   purpose    TEXT NOT NULL,
   expires_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id     INTEGER PRIMARY KEY,
+  at     TEXT NOT NULL,
+  actor  TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target TEXT NOT NULL DEFAULT ''
+);
 `;
 
 // Konten mit E-Mail/Passwort. Alte Schlüssel-Konten bleiben als status 'legacy' erhalten (kein Login mehr).
@@ -73,6 +73,7 @@ const NEW_TEACHER_COLUMNS = [
   ['approved_at', 'TEXT'],
   ['newsletter', 'INTEGER NOT NULL DEFAULT 0'],
   ['newsletter_at', 'TEXT'],
+  ['role', "TEXT NOT NULL DEFAULT 'teacher'"], // 'teacher' oder 'owner' (Inhaber)
 ];
 
 export function openDb(file) {

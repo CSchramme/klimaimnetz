@@ -88,7 +88,8 @@ export function createApp(config, db, mailer = createMailer(config)) {
 
   const link = (hash) => `${config.baseUrl}${hash}`;
 
-  // Verwaltung: Hauptschlüssel (ADMIN_TOKEN) oder einer der 3 Inhaber-Zugänge
+  // Verwaltung: Inhaber-Konto (E-Mail + Passwort) oder der Hauptschlüssel (ADMIN_TOKEN).
+  // Der Hauptschlüssel legt die Inhaber an. Inhaber sind zugleich Lehrkräfte.
   const masterOk = (given) => {
     const t = config.adminToken;
     if (!t || t.length < 12 || typeof given !== 'string') return false;
@@ -97,15 +98,18 @@ export function createApp(config, db, mailer = createMailer(config)) {
     return crypto.timingSafeEqual(a, b);
   };
   function adminAuth(req) {
-    if (!config.adminToken || config.adminToken.length < 12) {
-      throw new HttpError(503, 'Die Verwaltung ist abgeschaltet. Setze auf dem Server die Variable ADMIN_TOKEN (mindestens 12 Zeichen).');
-    }
     const m = /^Bearer (\S+)$/.exec(req.headers.authorization || '');
-    const key = m && m[1];
-    if (key && masterOk(key)) return { role: 'master', name: 'Hauptschlüssel' };
-    const a = key && store.adminFromKey(key);
-    if (!a) throw new HttpError(401, 'Verwaltungs-Schlüssel fehlt oder ist ungültig.');
-    return { role: 'owner', name: a.name };
+    if (m && masterOk(m[1])) return { role: 'master', name: 'Hauptschlüssel', teacher: null };
+    if (req.method !== 'GET' && req.method !== 'HEAD') sameOrigin(req);
+    const t = store.teacherFromSession(cookies(req)[COOKIE]);
+    if (t) {
+      if (t.role !== 'owner') throw new HttpError(403, 'Dieses Konto hat keinen Zugang zur Verwaltung.');
+      return { role: 'owner', name: t.name, teacher: t };
+    }
+    if (!config.adminToken && !store.listOwners().length) {
+      throw new HttpError(503, 'Die Verwaltung ist noch nicht eingerichtet. Setze auf dem Server die Variable ADMIN_TOKEN (mindestens 12 Zeichen) und lege damit den ersten Inhaber an.');
+    }
+    throw new HttpError(401, 'Bitte melde dich an.');
   }
 
   const throttle = (bucket, reqOrKey, max, windowMs, isKey = false) => {
@@ -159,14 +163,21 @@ export function createApp(config, db, mailer = createMailer(config)) {
     if (a === 'admin') {
       throttle('admin', req, 60, 60_000);
       const who = adminAuth(req);
-      if (b === 'overview' && !c && method === 'GET') return json(res, 200, { role: who.role, name: who.name, ...store.overview() }), true;
+      if (b === 'overview' && !c && method === 'GET') return json(res, 200, { role: who.role, name: who.name, teacherId: who.teacher?.id ?? null, ...store.overview() }), true;
       if (b === 'teachers' && !d) {
         if (!c && method === 'GET') return json(res, 200, { teachers: store.allTeachers() }), true;
-        if (c && method === 'DELETE') return store.deleteTeacher(Number(c)), json(res, 200, { deleted: true }), true;
+        if (c && method === 'DELETE') {
+          const t = store.teacherById(Number(c));
+          store.deleteTeacher(Number(c));
+          store.audit(who.name, 'Lehrkraft gelöscht', t?.name);
+          return json(res, 200, { deleted: true }), true;
+        }
       }
+      if (b === 'audit' && !c && method === 'GET') return json(res, 200, { entries: store.auditLog(200) }), true;
       if (b === 'teachers' && c && d === 'status' && method === 'POST') {
         const body = await readJson(req);
         const { teacher, newlyApproved } = store.setTeacherStatus(Number(c), body.status);
+        store.audit(who.name, `Status: ${body.status}`, teacher.name);
         if (newlyApproved && teacher.email) mailer.queue({ to: teacher.email, ...mails.approved({ name: teacher.name, link: link('/dashboard/') }) });
         return json(res, 200, { status: teacher.status }), true;
       }
@@ -183,24 +194,45 @@ export function createApp(config, db, mailer = createMailer(config)) {
           if (!d && method === 'PATCH') {
             const body = await readJson(req);
             store.updateClass(cls, body);
+            store.audit(who.name, 'Klasse geändert', cls.name);
             return json(res, 200, classDetail(store.publicClass(cls.code))), true;
           }
-          if (!d && method === 'DELETE') return store.deleteClass(cls), json(res, 200, { deleted: true }), true;
-          if (d === 'responses' && method === 'DELETE') return json(res, 200, { deleted: store.clearResponses(cls) }), true;
+          if (!d && method === 'DELETE') return store.deleteClass(cls), store.audit(who.name, 'Klasse gelöscht', cls.name), json(res, 200, { deleted: true }), true;
+          if (d === 'responses' && method === 'DELETE') return store.audit(who.name, 'Antworten gelöscht', cls.name), json(res, 200, { deleted: store.clearResponses(cls) }), true;
           if (d === 'export.csv' && method === 'GET') {
             res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="klasse-${cls.code}.csv"`, 'Cache-Control': 'no-store' });
             return res.end(toCsv(cls, store.responses(cls))), true;
           }
         }
       }
+      if (b === 'teachers-approved' && !c && method === 'GET') return json(res, 200, { teachers: store.approvedTeachers() }), true;
+      if (b === 'classes' && !c && method === 'POST') {
+        const body = await readJson(req);
+        const owner = body.teacherId !== undefined ? Number(body.teacherId) : who.teacher?.id;
+        if (!Number.isInteger(owner)) throw new HttpError(400, 'Bitte wähle eine Lehrkraft aus. Mit dem Hauptschlüssel gibt es kein eigenes Lehrkräfte-Konto.');
+        const cls = store.createClassFor(owner, body.name);
+        store.audit(who.name, 'Klasse angelegt', cls.name);
+        return json(res, 201, { ...cls, displayCode: formatCode(cls.code) }), true;
+      }
       if (b === 'access') {
-        if (who.role !== 'master') throw new HttpError(403, 'Zugänge verwalten kann nur der Hauptschlüssel.');
+        if (who.role !== 'master') throw new HttpError(403, 'Inhaber verwalten kann nur der Hauptschlüssel.');
         if (!c && method === 'GET') return json(res, 200, { max: MAX_OWNERS, owners: store.listOwners() }), true;
         if (!c && method === 'POST') {
           const body = await readJson(req);
-          return json(res, 201, { key: store.createOwner(body.name) }), true;
+          const { teacher, promoted } = store.createOwner(body);
+          store.audit(who.name, promoted ? 'Lehrkraft zum Inhaber gemacht' : 'Inhaber eingeladen', teacher.name);
+          const adminLink = link('/admin/');
+          if (promoted) {
+            mailer.queue({ to: teacher.email, ...mails.promotedOwner({ name: teacher.name, adminLink }) });
+            return json(res, 201, { promoted: true }), true;
+          }
+          // Einladung: Passwort über einen 72-Stunden-Link festlegen. Der Link wird auch angezeigt, falls Mails nicht ankommen.
+          const token = store.createEmailToken(teacher.id, 'reset', 72 * 3600_000);
+          const setupLink = link(`/dashboard/#/reset/${token}`);
+          mailer.queue({ to: teacher.email, ...mails.inviteOwner({ name: teacher.name, link: setupLink, adminLink }) });
+          return json(res, 201, { promoted: false, setupLink }), true;
         }
-        if (c && method === 'DELETE') return store.deleteOwner(Number(c)), json(res, 200, { deleted: true }), true;
+        if (c && method === 'DELETE') return store.removeOwner(Number(c)), store.audit(who.name, 'Inhaber-Rolle entfernt', `Konto ${c}`), json(res, 200, { deleted: true }), true;
       }
       return false;
     }
@@ -291,7 +323,7 @@ export function createApp(config, db, mailer = createMailer(config)) {
     if (a === 'me' && !b && method === 'GET') {
       throttle('auth', req, 120, 60_000);
       const t = teacherAuth(req);
-      return json(res, 200, { name: t.name, classes: store.listClasses(t).map((x) => ({ ...x, displayCode: formatCode(x.code) })) }), true;
+      return json(res, 200, { name: t.name, role: t.role, classes: store.listClasses(t).map((x) => ({ ...x, displayCode: formatCode(x.code) })) }), true;
     }
 
     if (a === 'classes') {
@@ -350,7 +382,15 @@ export function createApp(config, db, mailer = createMailer(config)) {
         return res.end();
       }
 
-      if (p === '/healthz') return json(res, 200, { ok: true });
+      if (p === '/healthz') {
+        try { store.overview(); } catch { return json(res, 503, { ok: false }); }
+        return json(res, 200, { ok: true });
+      }
+
+      if (p.startsWith('/assets/')) {
+        const headers = { 'Content-Security-Policy': DASH_CSP, 'Cache-Control': 'no-cache' };
+        if (sendFile(res, path.join(config.publicDir, 'shared'), p.slice('/assets/'.length), { head, headers })) return;
+      }
 
       if (p === '/dashboard') {
         res.writeHead(301, { Location: '/dashboard/' });

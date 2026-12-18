@@ -238,42 +238,107 @@ test('Website, Versionsarchiv und altes System', async () => {
   assert.equal((await fetch(base + '/dashboard/')).status, 200);
 });
 
-test('Verwaltung: Hauptschlüssel, 3 Inhaber-Zugänge, Rechte', async () => {
+/** Inhaber per Hauptschlüssel einladen, Passwort über den Link setzen, anmelden. */
+async function owner(name = 'Inhaber', email = `inhaber${++n}@klimaimnetz.test`) {
+  const r = await call('POST', '/api/admin/access', { key: MASTER, body: { name, email } });
+  assert.equal(r.status, 201);
+  const { setupLink } = await r.json();
+  assert.match(lastMail(email).subject, /Einladung/);
+  const token = /#\/reset\/([\w-]+)/.exec(setupLink)[1];
+  assert.equal((await call('POST', '/api/auth/reset', { body: { token, password: PW } })).status, 200);
+  const login = await call('POST', '/api/auth/login', { body: { email, password: PW } });
+  assert.equal(login.status, 200);
+  assert.equal((await login.json()).role, 'owner');
+  return { email, cookie: login.headers.get('set-cookie').split(';')[0] };
+}
+
+test('Verwaltung: Hauptschlüssel legt bis zu 3 Inhaber mit Login an', async () => {
   assert.equal((await call('GET', '/api/admin/overview')).status, 401);
   assert.equal((await call('GET', '/api/admin/overview', { key: 'falscher-schluessel-123456' })).status, 401);
   assert.equal((await (await call('GET', '/api/admin/overview', { key: MASTER })).json()).role, 'master');
 
-  const keys = [];
-  for (const nm of ['Anna', 'Ben', 'Cem']) {
-    const r = await call('POST', '/api/admin/access', { key: MASTER, body: { name: nm } });
-    assert.equal(r.status, 201);
-    keys.push((await r.json()).key);
-  }
-  assert.equal((await call('POST', '/api/admin/access', { key: MASTER, body: { name: 'Dora' } })).status, 400);
+  // Ohne Passwort kein Login (Einladung noch nicht angenommen)
+  const email = 'ohne-pw@klimaimnetz.test';
+  await call('POST', '/api/admin/access', { key: MASTER, body: { name: 'Ohne Passwort', email } });
+  assert.equal((await call('POST', '/api/auth/login', { body: { email, password: PW } })).status, 401);
 
-  const o = await (await call('GET', '/api/admin/overview', { key: keys[0] })).json();
-  assert.equal(o.role, 'owner');
-  assert.equal((await call('GET', '/api/admin/access', { key: keys[0] })).status, 403);
+  const o1 = await owner('Anna');
+  const o2 = await owner('Ben');
+  // Drei Inhaber sind voll (ohne-pw, Anna, Ben); der vierte wird abgelehnt
+  assert.equal((await call('POST', '/api/admin/access', { key: MASTER, body: { name: 'Dora Test', email: 'dora@x.test' } })).status, 400);
 
-  // Inhaber dürfen Lehrkräfte freischalten und sehen Klassen
+  const ov = await (await call('GET', '/api/admin/overview', { cookie: o1.cookie })).json();
+  assert.equal(ov.role, 'owner');
+  assert.equal(ov.name, 'Anna');
+  // Inhaber verwalten keine Inhaber
+  assert.equal((await call('GET', '/api/admin/access', { cookie: o1.cookie })).status, 403);
+  assert.equal((await call('POST', '/api/admin/access', { cookie: o1.cookie, body: { name: 'X Y', email: 'x@y.test' } })).status, 403);
+
+  // Normale Lehrkräfte kommen nicht in die Verwaltung
   const t = await teacher('Herr Test');
-  const cls = await (await call('POST', '/api/classes', { cookie: t.cookie, body: { name: '10c' } })).json();
-  await call('POST', `/api/join/${cls.code}/responses`, { body: { streaming: 60, scrolling: 0, videocalls: 0 } });
-  const classes = (await (await call('GET', '/api/admin/classes', { key: keys[2] })).json()).classes;
-  const mine = classes.find((c) => c.code === cls.code);
-  assert.equal(mine.teacher, 'Herr Test');
-  assert.equal(mine.responseCount, 1);
-  assert.equal((await call('POST', `/api/admin/teachers/${t.id}/status`, { key: keys[1], body: { status: 'nonsense' } })).status, 400);
-  assert.equal((await call('PATCH', `/api/admin/classes/${cls.code}`, { key: keys[2], body: { open: false } })).status, 200);
-  assert.match(await (await call('GET', `/api/admin/classes/${cls.code}/export.csv`, { key: keys[2] })).text(), /10c/);
+  assert.equal((await call('GET', '/api/admin/overview', { cookie: t.cookie })).status, 403);
 
+  // Inhaber ist auch Lehrkraft: eigene Klasse im Dashboard und in der Verwaltung anlegen
+  const own = await (await call('POST', '/api/classes', { cookie: o1.cookie, body: { name: 'Inhaber-Klasse' } })).json();
+  const viaAdmin = await call('POST', '/api/admin/classes', { cookie: o1.cookie, body: { name: 'Aus der Verwaltung' } });
+  assert.equal(viaAdmin.status, 201);
+  const mine = (await (await call('GET', '/api/me', { cookie: o1.cookie })).json());
+  assert.equal(mine.role, 'owner');
+  assert.deepEqual(mine.classes.map((c) => c.name).sort(), ['Aus der Verwaltung', 'Inhaber-Klasse']);
+  // … und für eine andere Lehrkraft
+  const forT = await call('POST', '/api/admin/classes', { cookie: o1.cookie, body: { name: 'Für Herrn Test', teacherId: t.id } });
+  assert.equal(forT.status, 201);
+  const forTcls = await forT.json();
+  assert.equal((await (await call('GET', '/api/me', { cookie: t.cookie })).json()).classes[0].name, 'Für Herrn Test');
+  // Hauptschlüssel hat kein eigenes Konto: Lehrkraft muss gewählt werden
+  assert.equal((await call('POST', '/api/admin/classes', { key: MASTER, body: { name: 'Ohne Lehrkraft' } })).status, 400);
+  assert.equal((await call('POST', '/api/admin/classes', { key: MASTER, body: { name: 'Mit Lehrkraft', teacherId: t.id } })).status, 201);
+
+  // Inhaber sehen Auswertung jeder Klasse im Dashboard, normale Lehrkräfte nur ihre eigenen
+  assert.equal((await call('GET', `/api/classes/${forTcls.code}`, { cookie: o2.cookie })).status, 200);
+  const t2 = await teacher('Andere Lehrkraft');
+  assert.equal((await call('GET', `/api/classes/${forTcls.code}`, { cookie: t2.cookie })).status, 404);
+
+  // Schreibende Verwaltung nur von der eigenen Seite
+  assert.equal((await call('POST', '/api/admin/classes', { cookie: o1.cookie, body: { name: 'X' }, headers: { Origin: 'https://boese.test' } })).status, 403);
+
+  // Inhaber sehen alle Klassen
+  const classes = (await (await call('GET', '/api/admin/classes', { cookie: o2.cookie })).json()).classes;
+  assert.ok(classes.find((c) => c.code === own.code));
+  assert.equal(classes.find((c) => c.code === forTcls.code).teacher, 'Herr Test');
+  await call('POST', `/api/join/${forTcls.code}/responses`, { body: { streaming: 60, scrolling: 0, videocalls: 0 } });
+  assert.equal((await call('PATCH', `/api/admin/classes/${forTcls.code}`, { cookie: o2.cookie, body: { open: false } })).status, 200);
+  assert.match(await (await call('GET', `/api/admin/classes/${forTcls.code}/export.csv`, { cookie: o2.cookie })).text(), /Für Herrn Test/);
+
+  // Freischalten durch Inhaber
+  assert.equal((await call('POST', `/api/admin/teachers/${t.id}/status`, { cookie: o2.cookie, body: { status: 'nonsense' } })).status, 400);
+
+  // Inhaber lassen sich nicht wie Lehrkräfte sperren oder löschen
   const list = (await (await call('GET', '/api/admin/access', { key: MASTER })).json()).owners;
-  assert.equal((await call('DELETE', `/api/admin/access/${list[0].id}`, { key: MASTER })).status, 200);
-  assert.equal((await call('GET', '/api/admin/overview', { key: keys[0] })).status, 401);
+  const anna = list.find((x) => x.name === 'Anna');
+  assert.equal((await call('DELETE', `/api/admin/teachers/${anna.id}`, { key: MASTER })).status, 400);
+  assert.equal((await call('POST', `/api/admin/teachers/${anna.id}/status`, { key: MASTER, body: { status: 'blocked' } })).status, 400);
 
+  // Inhaber entfernen: Verwaltung weg, Konto bleibt als Lehrkraft
+  assert.equal((await call('DELETE', `/api/admin/access/${anna.id}`, { key: MASTER })).status, 200);
+  assert.equal((await call('GET', '/api/admin/overview', { cookie: o1.cookie })).status, 403);
+  assert.equal((await call('GET', '/api/me', { cookie: o1.cookie })).status, 200);
+
+  // Lehrkraft löschen entfernt Klassen und Antworten
   assert.equal((await call('DELETE', `/api/admin/teachers/${t.id}`, { key: MASTER })).status, 200);
-  assert.equal((await call('GET', `/api/join/${cls.code}`)).status, 404);
+  assert.equal((await call('GET', `/api/join/${forTcls.code}`)).status, 404);
   assert.equal((await fetch(base + '/admin/')).status, 200);
+});
+
+test('Bestehende Lehrkraft wird per E-Mail zum Inhaber befördert', async () => {
+  // Es sind schon 3 Inhaber-Plätze belegt gewesen; Platz schaffen
+  for (const o of (await (await call('GET', '/api/admin/access', { key: MASTER })).json()).owners) await call('DELETE', `/api/admin/access/${o.id}`, { key: MASTER });
+  const t = await teacher('Befördert');
+  const r = await call('POST', '/api/admin/access', { key: MASTER, body: { name: 'egal', email: t.email } });
+  assert.equal((await r.json()).promoted, true);
+  assert.match(lastMail(t.email).subject, /jetzt Inhaber/);
+  assert.equal((await call('GET', '/api/admin/overview', { cookie: t.cookie })).status, 200);
+  assert.equal((await call('POST', '/api/admin/access', { key: MASTER, body: { name: 'egal', email: t.email } })).status, 400, 'schon Inhaber');
 });
 
 test('SMTP-Client gegen Fake-Server (inkl. AUTH, Umlaute, Punkt-Zeilen)', async () => {
@@ -341,4 +406,16 @@ test('Rate-Limit: Registrierung und Login werden gebremst', async () => {
     s2.close();
     db2.close();
   }
+});
+
+test('Protokoll, Healthcheck und gemeinsame Assets', async () => {
+  assert.equal((await call('GET', '/healthz')).status, 200);
+  for (const f of ['ui.js', 'ui.css']) assert.equal((await call('GET', `/assets/${f}`)).status, 200, f);
+  assert.equal((await call('GET', '/assets/..%2Fapp.js')).status, 404);
+  const t = await teacher('Protokoll Test');
+  await call('POST', '/api/admin/classes', { key: MASTER, body: { name: 'Protokollklasse', teacherId: t.id } });
+  const log = (await (await call('GET', '/api/admin/audit', { key: MASTER })).json()).entries;
+  assert.ok(log.some((e) => e.action === 'Klasse angelegt' && e.target === 'Protokollklasse'));
+  assert.ok(log.some((e) => e.action === 'Status: approved'));
+  assert.equal((await call('GET', '/api/admin/audit')).status, 401);
 });

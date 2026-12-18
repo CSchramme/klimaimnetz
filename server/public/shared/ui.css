@@ -1,0 +1,18 @@
+.dlg{border:0;border-radius:26px;padding:28px;max-width:min(92vw,460px);width:100%;background:#fffef9;color:var(--ink);box-shadow:0 20px 60px rgba(25,61,50,.35)}
+.dlg::backdrop{background:rgba(25,61,50,.55)}
+.dlg h2{font-size:26px;margin-bottom:12px}
+.dlg input{width:100%;font:inherit;padding:13px 16px;border:2px solid #b9cdbd;border-radius:16px;background:var(--cream);color:var(--ink);margin:6px 0 4px}
+.dlg-actions{justify-content:flex-end;margin-top:18px}
+.btn.danger{background:var(--warn)}
+.btn.danger:hover{box-shadow:0 6px 0 #e3b9a9}
+.projector{max-width:min(96vw,1100px);text-align:center;padding:48px 28px}
+.projector .code{margin:20px 0 30px}
+#toasts{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);display:grid;gap:8px;z-index:50;width:min(92vw,420px)}
+.toast{background:var(--ink);color:#fff;border-radius:16px;padding:12px 18px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:up .3s var(--ease)}
+.toast.err{background:var(--warn)}
+.skeleton{display:grid;gap:12px}
+.sk{height:56px;border-radius:18px;background:linear-gradient(90deg,#eef3ea 25%,#f8faf4 50%,#eef3ea 75%);background-size:200% 100%;animation:sk 1.2s infinite linear}
+@keyframes sk{to{background-position:-200% 0}}
+.search{flex:1 1 280px;max-width:380px;min-width:240px}
+.chip{display:inline-block;border-radius:30px;padding:3px 10px;font-size:12px;font-weight:700;background:#ddebc8;color:var(--ink)}
+.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;background:#fff;padding:8px 14px;border-radius:12px;z-index:60}

@@ -39,6 +39,9 @@ const round1 = (n) => Math.round(n * 10) / 10;
 
 export function createStore(db) {
   const q = {
+    insertAudit: db.prepare('INSERT INTO audit_log (at, actor, action, target) VALUES (?, ?, ?, ?)'),
+    listAudit: db.prepare('SELECT at, actor, action, target FROM audit_log ORDER BY id DESC LIMIT ?'),
+    purgeAudit: db.prepare('DELETE FROM audit_log WHERE at < ?'),
     teacherByHash: db.prepare('SELECT * FROM teachers WHERE key_hash = ?'),
     teacherById: db.prepare('SELECT * FROM teachers WHERE id = ?'),
     teacherByEmail: db.prepare('SELECT * FROM teachers WHERE email = ?'),
@@ -84,12 +87,13 @@ export function createStore(db) {
     clearResponses: db.prepare('DELETE FROM responses WHERE class_id = ?'),
     purgeOld: db.prepare('DELETE FROM responses WHERE created_at < ?'),
     // Verwaltung
-    adminByHash: db.prepare('SELECT * FROM admins WHERE key_hash = ?'),
-    touchAdmin: db.prepare('UPDATE admins SET last_seen = ? WHERE id = ?'),
-    listAdmins: db.prepare('SELECT id, name, created_at, last_seen FROM admins ORDER BY id'),
-    countAdmins: db.prepare('SELECT COUNT(*) AS n FROM admins'),
-    insertAdmin: db.prepare('INSERT INTO admins (key_hash, name, created_at) VALUES (?, ?, ?)'),
-    deleteAdmin: db.prepare('DELETE FROM admins WHERE id = ?'),
+    countOwners: db.prepare("SELECT COUNT(*) AS n FROM teachers WHERE role = 'owner'"),
+    listOwners: db.prepare("SELECT id, name, email, created_at FROM teachers WHERE role = 'owner' ORDER BY id"),
+    setRole: db.prepare('UPDATE teachers SET role = ? WHERE id = ?'),
+    insertOwner: db.prepare(
+      `INSERT INTO teachers (key_hash, name, email, status, role, email_verified_at, approved_at, created_at)
+       VALUES (?, ?, ?, 'approved', 'owner', ?, ?, ?)`),
+    approvedTeachers: db.prepare("SELECT id, name, email, role FROM teachers WHERE status = 'approved' AND email IS NOT NULL ORDER BY name"),
     totals: db.prepare(`SELECT
       (SELECT COUNT(*) FROM teachers) AS teachers,
       (SELECT COUNT(*) FROM classes) AS classes,
@@ -97,7 +101,7 @@ export function createStore(db) {
       (SELECT COUNT(*) FROM responses) AS responses,
       (SELECT COUNT(*) FROM responses WHERE created_at >= ?) AS responses_7d,
       (SELECT AVG(co2_g) FROM responses) AS avg_co2`),
-    allTeachers: db.prepare(`SELECT t.id, t.name, t.email, t.status, t.newsletter, t.email_verified_at, t.approved_at, t.created_at,
+    allTeachers: db.prepare(`SELECT t.id, t.name, t.email, t.status, t.role, t.newsletter, t.email_verified_at, t.approved_at, t.created_at,
       (SELECT COUNT(*) FROM classes c WHERE c.teacher_id = t.id) AS classes,
       (SELECT COUNT(*) FROM responses r JOIN classes c ON c.id = r.class_id WHERE c.teacher_id = t.id) AS responses,
       (SELECT MAX(r.updated_at) FROM responses r JOIN classes c ON c.id = r.class_id WHERE c.teacher_id = t.id) AS last_activity
@@ -120,7 +124,7 @@ export function createStore(db) {
   return {
     // ---- Konten (E-Mail + Passwort) ----
     accountView(t) {
-      return { name: t.name, email: t.email, status: t.status, newsletter: !!t.newsletter };
+      return { name: t.name, email: t.email, status: t.status, newsletter: !!t.newsletter, role: t.role };
     },
 
     /** Neues Konto. Gibt {existing} zurück, wenn die E-Mail schon vergeben ist (ohne das dem Aufrufer zu verraten). */
@@ -210,6 +214,7 @@ export function createStore(db) {
       const t = q.teacherById.get(id);
       if (!t) throw new HttpError(404, 'Lehrkraft nicht gefunden.');
       if (!['approved', 'blocked'].includes(status)) throw new HttpError(400, 'Status muss "approved" oder "blocked" sein.');
+      if (t.role === 'owner') throw new HttpError(400, 'Inhaber zuerst unter „Inhaber“ entfernen.');
       if (t.status === 'legacy') throw new HttpError(400, 'Alte Schlüssel-Konten haben keine E-Mail und können nicht freigeschaltet werden. Bitte löschen.');
       const wasApproved = t.status === 'approved';
       q.setStatus.run(status, status === 'approved' ? (t.approved_at ?? now()) : t.approved_at, id);
@@ -240,7 +245,7 @@ export function createStore(db) {
     /** Klasse einer Lehrkraft oder 404 (gleiche Antwort wie "gibt es nicht", damit nichts verraten wird). */
     ownedClass(teacher, code) {
       const c = code && q.classByCode.get(code);
-      if (!c || c.teacher_id !== teacher.id) throw new HttpError(404, 'Klasse nicht gefunden.');
+      if (!c || (c.teacher_id !== teacher.id && teacher.role !== 'owner')) throw new HttpError(404, 'Klasse nicht gefunden.');
       return c;
     },
 
@@ -305,25 +310,49 @@ export function createStore(db) {
     },
 
     // ---- Verwaltung (Inhaber) ----
-    adminFromKey(key) {
-      if (typeof key !== 'string' || key.length < 20 || key.length > 80) return null;
-      const a = q.adminByHash.get(sha256(key));
-      if (a) q.touchAdmin.run(now(), a.id);
-      return a ?? null;
-    },
     listOwners() {
-      return q.listAdmins.all().map((a) => ({ id: a.id, name: a.name, createdAt: a.created_at, lastSeen: a.last_seen }));
+      return q.listOwners.all().map((o) => ({ id: o.id, name: o.name, email: o.email, createdAt: o.created_at }));
     },
-    createOwner(name) {
+    /** Inhaber anlegen oder eine bestehende Lehrkraft zum Inhaber machen. Gibt das Konto zurück. */
+    createOwner({ name, email }) {
+      const mail = String(email ?? '').trim().toLowerCase();
+      if (mail.length > 120 || !/^[^\s@<>"',;:]+@[^\s@<>"',;:]+\.[a-z]{2,}$/i.test(mail)) throw new HttpError(400, 'Bitte gib eine gültige E-Mail-Adresse ein.');
+      if (q.countOwners.get().n >= MAX_OWNERS) throw new HttpError(400, `Es sind höchstens ${MAX_OWNERS} Inhaber möglich. Entferne zuerst einen.`);
+      const existing = q.teacherByEmail.get(mail);
+      const t = now();
+      if (existing) {
+        if (existing.role === 'owner') throw new HttpError(400, 'Diese Person ist schon Inhaber.');
+        q.setRole.run('owner', existing.id);
+        q.setStatus.run('approved', existing.approved_at ?? t, existing.id);
+        q.setVerified.run(existing.email_verified_at ?? t, existing.id);
+        return { teacher: q.teacherById.get(existing.id), promoted: true };
+      }
       const clean = String(name ?? '').trim().replace(/\s+/g, ' ');
-      if (clean.length < 1 || clean.length > 60) throw new HttpError(400, 'Der Name braucht 1 bis 60 Zeichen.');
-      if (q.countAdmins.get().n >= MAX_OWNERS) throw new HttpError(400, `Es sind höchstens ${MAX_OWNERS} Zugänge möglich. Entferne zuerst einen.`);
-      const key = generateKey().replace('lk_', 'ik_');
-      q.insertAdmin.run(sha256(key), clean, now());
-      return key;
+      if (clean.length < 2 || clean.length > 80) throw new HttpError(400, 'Bitte gib den Namen an (2 bis 80 Zeichen).');
+      q.insertOwner.run(sha256(generateKey()), clean, mail, t, t, t);
+      return { teacher: q.teacherByEmail.get(mail), promoted: false };
     },
-    deleteOwner(id) {
-      if (!Number.isInteger(id) || q.deleteAdmin.run(id).changes === 0) throw new HttpError(404, 'Zugang nicht gefunden.');
+    /** Inhaber-Rechte entziehen. Das Konto bleibt als normale Lehrkraft bestehen. */
+    removeOwner(id) {
+      const o = Number.isInteger(id) ? q.teacherById.get(id) : null;
+      if (!o || o.role !== 'owner') throw new HttpError(404, 'Inhaber nicht gefunden.');
+      q.setRole.run('teacher', id);
+    },
+    /** Freigeschaltete Konten, z. B. für die Auswahl beim Anlegen einer Klasse in der Verwaltung. */
+    approvedTeachers() {
+      return q.approvedTeachers.all().map((t) => ({ id: t.id, name: t.name, email: t.email, role: t.role }));
+    },
+    createClassFor(teacherId, name) {
+      const t = q.teacherById.get(teacherId);
+      if (!t || t.status !== 'approved') throw new HttpError(400, 'Bitte wähle eine freigeschaltete Lehrkraft.');
+      return this.createClass(t, name);
+    },
+    /** Protokoll der Verwaltung: wer hat wann was getan (ohne Antworten von Schüler:innen). */
+    audit(actor, action, target = '') {
+      q.insertAudit.run(now(), String(actor).slice(0, 80), action, String(target).slice(0, 160));
+    },
+    auditLog(limit = 200) {
+      return q.listAudit.all(Math.min(Math.max(Number(limit) || 200, 1), 500));
     },
     overview() {
       const t = q.totals.get(new Date(Date.now() - 7 * 86400_000).toISOString());
@@ -339,12 +368,13 @@ export function createStore(db) {
     },
     allTeachers() {
       return q.allTeachers.all().map((t) => ({
-        id: t.id, name: t.name, email: t.email, status: t.status, newsletter: !!t.newsletter,
+        id: t.id, name: t.name, email: t.email, status: t.status, role: t.role, newsletter: !!t.newsletter,
         verifiedAt: t.email_verified_at, approvedAt: t.approved_at, createdAt: t.created_at,
         classes: t.classes, responses: t.responses, lastActivity: t.last_activity,
       }));
     },
     deleteTeacher(id) {
+      if (q.teacherById.get(id)?.role === 'owner') throw new HttpError(400, 'Inhaber zuerst unter „Inhaber“ entfernen.');
       if (!Number.isInteger(id) || q.deleteTeacher.run(id).changes === 0) throw new HttpError(404, 'Lehrkraft nicht gefunden.');
     },
     allClasses() {
@@ -360,6 +390,7 @@ export function createStore(db) {
       q.purgeSessions.run(t);
       q.purgeTokens.run(t);
       // Nie bestätigte Registrierungen nach 7 Tagen entfernen
+      q.purgeAudit.run(new Date(Date.now() - 365 * 86400_000).toISOString());
       q.purgeAccounts.run(new Date(Date.now() - 7 * 86400_000).toISOString());
     },
 

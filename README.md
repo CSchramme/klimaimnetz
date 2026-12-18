@@ -20,10 +20,12 @@ Sicherheit und Datenschutz: Passwörter nur als scrypt-Hash, Sitzungen als `Http
 
 ## Verwaltung für die Inhaber (`/admin/`)
 
-Übersicht (inkl. wartender Freischaltungen), alle Lehrkräfte (freischalten, sperren, löschen, Newsletter-Liste als CSV) und alle Klassen (schließen, löschen, CSV).
+Reiter: Übersicht (inkl. wartender Freischaltungen), Lehrkräfte (freischalten, sperren, löschen, suchen, Newsletter-Liste als CSV), Klassen (anlegen für sich selbst oder eine Lehrkraft, umbenennen, schließen, löschen, CSV), Inhaber und Protokoll (wer hat wann was geändert, 12 Monate).
 
-- **Hauptschlüssel:** die Umgebungsvariable `ADMIN_TOKEN` (mind. 12 Zeichen). Ohne sie ist `/admin/` abgeschaltet, dann kann niemand Lehrkräfte freischalten.
-- **3 Zugänge für Inhaber:** Im Reiter „Zugänge“ legt der Hauptschlüssel bis zu 3 persönliche Schlüssel an (`ik_…`, einmalig sichtbar). Sie sehen alles und können freischalten, aber keine Zugänge verwalten. Entfernte Schlüssel gelten sofort nicht mehr.
+- **Inhaber haben ein normales Konto** (E-Mail + Passwort) und melden sich unter `/admin/` an. Sie sind zugleich Lehrkräfte: eigene Klassen, Auswertung unter `/dashboard/` (dort erscheint der Link „Verwaltung“).
+- **Hauptschlüssel:** die Umgebungsvariable `ADMIN_TOKEN` (mind. 12 Zeichen). Damit legt man die ersten Inhaber an (Anmeldung unter „Mit Hauptschlüssel anmelden“). Ohne sie und ohne Inhaber ist `/admin/` abgeschaltet.
+- **Bis zu 3 Inhaber:** Im Reiter „Inhaber“ (nur mit Hauptschlüssel) Name und E-Mail eingeben. Die Person bekommt einen Link (72 Stunden), um ein Passwort festzulegen. Der Link wird auch angezeigt, falls Mails nicht ankommen. Gibt es die E-Mail schon als Lehrkraft, wird das Konto direkt zum Inhaber.
+- Gemeinsame Oberfläche für Dashboard und Verwaltung liegt in `server/public/shared/` (`/assets/`): Dialoge statt Browser-Popups, Hinweise, Ladeanzeige.
 - Alte Schlüssel-Konten aus der ersten Version können sich nicht mehr anmelden. Sie erscheinen als „Altes Schlüssel-Konto“ und lassen sich löschen.
 
 ## Starten
@@ -91,4 +93,4 @@ Neue Website-Versionen: Ordner `versions/vX.Y.Z/` mit `index.html` und `changelo
 | GET/PATCH/DELETE | `/api/classes/:code` | Lehrkraft: Details + Auswertung / `{name?, open?}` / löschen |
 | GET | `/api/classes/:code/export.csv` | Lehrkraft |
 | DELETE | `/api/classes/:code/responses[/:id]` | Lehrkraft |
-| * | `/api/admin/...` | Verwaltung: Hauptschlüssel oder Inhaber-Zugang als `Authorization: Bearer` |
+| * | `/api/admin/...` | Verwaltung: Hauptschlüssel als `Authorization: Bearer` oder Sitzung eines Inhaber-Kontos |

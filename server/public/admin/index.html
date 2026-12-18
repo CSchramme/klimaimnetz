@@ -6,14 +6,16 @@
 <meta name="robots" content="noindex">
 <title>Verwaltung · klimaimnetz.de</title>
 <link rel="stylesheet" href="/dashboard/dashboard.css">
+<link rel="stylesheet" href="/assets/ui.css">
 <link rel="stylesheet" href="admin.css">
 </head>
 <body>
+<a class="skip" href="#app">Zum Inhalt</a>
 <header class="top">
   <a class="logo" href="/" aria-label="Zur Website">
     <svg class="brandmark" viewBox="0 0 48 48" aria-hidden="true"><path fill="#193d32" d="M3 28C3 10 16 6 36 6v9h9c0 20-9 30-25 30C10 45 3 38 3 28Z"/><path d="M10 40 29 21M20 30V19M20 30h12" fill="none" stroke="#c9ed86" stroke-width="4" stroke-linecap="round"/><rect x="39" y="2" width="8" height="8" rx="2" fill="#65ae4a"/><rect x="29" y="11" width="6" height="6" rx="1" fill="#c9ed86"/></svg>klimaimnetz<span>.de</span>
   </a>
-  <div class="who" id="who" hidden><span id="whoName" class="muted"></span><button type="button" class="ghost" id="logout">Abmelden</button></div>
+  <div class="who" id="who" hidden><span id="whoName" class="muted"></span><a href="/dashboard/" id="dashLink" hidden>Meine Klassen</a><button type="button" class="ghost" id="logout">Abmelden</button></div>
 </header>
 <main id="app" aria-live="polite"><noscript><p>Für die Verwaltung wird JavaScript benötigt.</p></noscript></main>
 <footer class="foot"><a href="/dashboard/">Lehrkräfte-Dashboard</a><a href="/">Zur Website</a><a href="/versions/">Versionen</a></footer>

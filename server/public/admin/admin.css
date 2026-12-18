@@ -6,7 +6,10 @@
 .slot.free{border-style:dashed;color:var(--soft)}
 .slot .nm{font-weight:700;flex:1;min-width:140px}
 td.l,th.l{text-align:left}
-td .code{font-size:18px;letter-spacing:.05em}
+td .code{font-size:18px;letter-spacing:.05em;white-space:nowrap}
 
 .pill.wait{background:#fff0c9;color:#7a5a00}
 a.attn{display:block;text-decoration:none;background:#fff0c9;border-color:#e8d08a}
+select{width:100%;font:inherit;padding:13px 16px;border:2px solid #b9cdbd;border-radius:16px;background:var(--cream);color:var(--ink)}
+input[type=search]{font:inherit;padding:10px 16px;border:2px solid #b9cdbd;border-radius:40px;background:var(--cream);color:var(--ink);width:100%}
+.btnlink{display:inline-block;text-decoration:none;font:600 14px 'Segoe UI',Arial,sans-serif}

@@ -1,3 +1,4 @@
+import { confirmDialog, promptDialog, toast, showCodeFullscreen } from '/assets/ui.js';
 // Lehrkräfte-Dashboard. Alle Texte werden per textContent gesetzt, nie als HTML.
 const app = document.getElementById('app');
 const who = document.getElementById('who');
@@ -149,6 +150,7 @@ async function viewClasses() {
   const me = await api('GET', '/api/me');
   who.hidden = false;
   document.getElementById('whoName').textContent = me.name;
+  document.getElementById('adminLink').hidden = me.role !== 'owner';
   const msg = note();
   const nameIn = h('input', { type: 'text', id: 'cname', maxlength: '60', placeholder: 'z. B. 8b Biologie', autocomplete: 'off', required: true });
 
@@ -227,16 +229,16 @@ async function viewClass(code) {
   }
 
   async function act(fn, confirmText) {
-    if (confirmText && !confirm(confirmText)) return;
-    try { await fn(); await load(); } catch (err) { alert(err.message); }
+    if (confirmText && !(await confirmDialog(confirmText, '', 'Bestätigen'))) return;
+    try { await fn(); await load(); } catch (err) { toast(err.message, 'err'); }
   }
 
   function render({ class: c, stats, responses }) {
     const joinUrl = `${location.origin}/#check`;
     const total = stats.totalCo2G;
 
-    const rename = () => {
-      const n = prompt('Neuer Name der Klasse:', c.name);
+    const rename = async () => {
+      const n = await promptDialog('Klasse umbenennen', c.name, 'Neuer Name der Klasse');
       if (n && n.trim() && n.trim() !== c.name) act(() => api('PATCH', `/api/classes/${c.code}`, { name: n }));
     };
     const download = async () => {
@@ -246,7 +248,7 @@ async function viewClass(code) {
         const a = h('a', { href: url, download: `klasse-${c.code}.csv` });
         document.body.append(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
-      } catch (err) { alert(err.message); }
+      } catch (err) { toast(err.message, 'err'); }
     };
 
     const max = stats.averages ? Math.max(1, ...Object.values(stats.averages)) : 1;
@@ -261,6 +263,7 @@ async function viewClass(code) {
             h('h1', {}, c.name),
             h('p', {}, 'Klassencode für deine Klasse'),
             h('div', { class: 'code huge', 'aria-label': `Klassencode ${c.displayCode.split('').join(' ')}` }, c.displayCode),
+            h('p', {}, h('button', { class: 'btn lime small', type: 'button', onclick: () => showCodeFullscreen(c.displayCode, c.name) }, 'Code groß anzeigen (Beamer)')),
             h('p', { class: 'small' }, 'Eingeben unter ', h('a', { href: joinUrl, target: '_blank', rel: 'noopener' }, 'klimaimnetz.de → CO₂-Check'), ' im Feld „Klassencode“.'),
           ),
         ),

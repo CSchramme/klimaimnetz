@@ -150,6 +150,14 @@ export const mails = {
     subject: 'Dein Konto ist freigeschaltet',
     text: `Hallo ${name},\n\ndein Konto bei klimaimnetz.de ist freigeschaltet. Du kannst jetzt Klassen anlegen:\n\n${link}${sign}`,
   }),
+  inviteOwner: ({ name, link, adminLink }) => ({
+    subject: 'Einladung als Inhaber von klimaimnetz.de',
+    text: `Hallo ${name},\n\ndu wurdest als Inhaber von klimaimnetz.de eingeladen. Lege hier dein Passwort fest (der Link gilt 72 Stunden):\n\n${link}\n\nDanach meldest du dich mit deiner E-Mail-Adresse und dem Passwort an:\n- Verwaltung: ${adminLink}\n- Dashboard (du bist damit auch Lehrkraft): ${adminLink.replace('/admin/', '/dashboard/')}${sign}`,
+  }),
+  promotedOwner: ({ name, adminLink }) => ({
+    subject: 'Du bist jetzt Inhaber von klimaimnetz.de',
+    text: `Hallo ${name},\n\ndein Konto hat jetzt Inhaber-Rechte. Die Verwaltung findest du hier:\n\n${adminLink}\n\nMelde dich mit deinen bisherigen Zugangsdaten an.${sign}`,
+  }),
   reset: ({ name, link }) => ({
     subject: 'Passwort zurücksetzen',
     text: `Hallo ${name},\n\nmit diesem Link kannst du ein neues Passwort setzen. Er gilt 1 Stunde:\n\n${link}\n\nWenn du das nicht angefordert hast, kannst du diese E-Mail ignorieren. Dein Passwort bleibt dann unverändert.${sign}`,
