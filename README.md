@@ -44,7 +44,7 @@ Der Node-Server liefert auch die Website selbst aus (`/` = neueste Version, `/ve
 2. Repo per **Git** in die Domain ziehen (Plesk → Git) oder per FTP hochladen, sodass `app.js` direkt im Anwendungsordner liegt.
 3. Einstellungen in der Node.js-Ansicht:
    - **Anwendungsstammverzeichnis:** der Ordner mit `app.js` (z. B. `/httpdocs`)
-   - **Dokumentenstamm:** ein leerer Unterordner, z. B. `/httpdocs/public` (anlegen). So liefert Apache/nginx nicht die alte `index.php` aus, sondern alles geht an Node.
+   - **Dokumentenstamm:** ein **leerer Unterordner**, z. B. `public` (anlegen). Das ist wichtig: Plesk liefert alle Dateien im Dokumentenstamm direkt aus. Liegt dort das ganze Projekt, sind Quellcode und die Datenbank per URL abrufbar. Mit leerem Ordner geht alles an Node, und Node gibt nur `/`, `/versions/`, `/dashboard/`, `/admin/` und `/api/` heraus.
    - **Anwendungsstartdatei:** `app.js`
    - **Anwendungsmodus:** production
    - **Benutzerdefinierte Umgebungsvariablen** (Vorlage: `server/.env.example`):
@@ -54,10 +54,10 @@ Der Node-Server liefert auch die Website selbst aus (`/` = neueste Version, `/ve
      - `ADMIN_NOTIFY_EMAIL=<Adressen der Inhaber, kommagetrennt>`
      - `SMTP_HOST=plk2.pein-gbr.de`, `SMTP_PORT=587` (STARTTLS) oder `SMTP_PORT=465` mit `SMTP_SECURE=1`
      - `SMTP_USER=<Postfach>`, `SMTP_PASS=<Passwort>` und `MAIL_FROM=klimaimnetz.de <no-reply@klimaimnetz.de>`
-     - optional `DB_FILE=/var/www/vhosts/<domain>/klimaimnetz-data/klimaimnetz.db` (Ordner außerhalb von httpdocs, überlebt Neu-Deployments)
+     - `DB_FILE=klimaimnetz-data/klimaimnetz.db` (relativ zum Anwendungsordner, Ordner vorher anlegen, überlebt Neu-Deployments)
    - Das SMTP-Passwort gehört nur in Plesk, nie ins Repo. Die Absenderadresse muss zum Postfach passen, sonst lehnt der Mailserver die Mails ab.
 4. **NPM install** ist nicht nötig (keine Pakete). Auf **Anwendung neu starten** klicken.
-5. Prüfen: `https://<domain>/healthz`, `/dashboard/`, `/admin/`, `/versions/`. Beim Start schreibt der Server in das Log, ob `SMTP_HOST`, `BASE_URL` und `ADMIN_TOKEN` gesetzt sind.
+5. Prüfen, dass nichts Unerwünschtes öffentlich ist: `https://<domain>/server/package.json` und `/klimaimnetz-data/` müssen **404** liefern. Dann `https://<domain>/healthz`, `/dashboard/`, `/admin/`, `/versions/`. Beim Start schreibt der Server in das Log, ob `SMTP_HOST`, `BASE_URL` und `ADMIN_TOKEN` gesetzt sind.
 6. E-Mail testen: Als Lehrkraft registrieren, der Bestätigungslink muss ankommen. Fehler beim Senden stehen im Node-Log (`[mail] Senden … fehlgeschlagen`).
 
 Hinweis: Der Ordner `server/data` (Standard-Datenbankort) darf nicht beim Deployment gelöscht werden. Mit `DB_FILE` außerhalb des Repos ist das ausgeschlossen.

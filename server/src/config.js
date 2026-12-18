@@ -12,7 +12,8 @@ export function loadConfig(env = process.env) {
     siteRoot: root,
     versionsDir: path.join(root, 'versions'),
     publicDir: path.resolve(here, '..', 'public'),
-    dbFile: env.DB_FILE || path.join(here, '..', 'data', 'klimaimnetz.db'),
+    // Relative Pfade gelten ab dem Projektordner (SITE_ROOT), so braucht man keinen absoluten Serverpfad.
+    dbFile: env.DB_FILE ? path.resolve(root, env.DB_FILE) : path.join(here, '..', 'data', 'klimaimnetz.db'),
     // Hauptschlüssel der Verwaltung (mind. 12 Zeichen). Ohne ihn ist /admin/ abgeschaltet.
     // Gleichzeitig nötig, um neue Lehrkräfte-Schlüssel anzulegen, wenn er gesetzt ist.
     adminToken: env.ADMIN_TOKEN || '',
