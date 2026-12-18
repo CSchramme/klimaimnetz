@@ -1,0 +1,2 @@
+Ehrlichere Texte beim Senden
+Die Karten unter „So funktioniert’s“ beschreiben den neuen Ablauf. Statt „anonym“ steht jetzt „ohne Namen“, die Datenschutzerklärung nennt auch die IP im Serverprotokoll.

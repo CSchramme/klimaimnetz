@@ -101,7 +101,7 @@ async function tabOverview(body) {
       tile(o.responsesLast7Days, 'Antworten in den letzten 7 Tagen'),
       tile(o.avgCo2G == null ? '–' : `${num(o.avgCo2G, 0)} g`, 'CO₂ pro Tag im Schnitt (Beispielwerte)'),
     ),
-    h('p', { class: 'muted small', style: 'margin-top:20px' }, 'Antworten sind anonym. Hier siehst du nur Summen, einzelne Klassen findest du unter „Klassen“.'),
+    h('p', { class: 'muted small', style: 'margin-top:20px' }, 'Antworten enthalten keine Namen. Hier siehst du nur Summen, einzelne Klassen findest du unter „Klassen“.'),
   );
 }
 

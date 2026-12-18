@@ -11,10 +11,10 @@ server/                              Node.js-Backend + Lehrkräfte-Dashboard
 ## Wie es funktioniert
 
 1. Lehrkraft öffnet `/dashboard/`, erzeugt einen **Schlüssel** (ersetzt Login) und legt eine Klasse an → Klassen-Code wie `K7M-4PQ`.
-2. Schüler:innen geben den Code im CO₂-Check auf der Startseite ein und senden ihre drei Werte (Minuten pro Tag für Streaming, Scrollen, Videocalls) **anonym**.
+2. Schüler:innen geben den Code im CO₂-Check auf der Startseite ein und senden ihre drei Werte (Minuten pro Tag für Streaming, Scrollen, Videocalls) **ohne Namen**.
 3. Das Dashboard zeigt live Durchschnitt, Median, Verteilung und Einzelantworten, mit CSV-Export. Klassen lassen sich schließen, Antworten löschen.
 
-Datenschutz: keine Namen, keine IP in der Datenbank, Beleg und Schlüssel nur als SHA-256-Hash gespeichert. Antworten werden nach `RETENTION_DAYS` (365) gelöscht. Die Datenschutzerklärung in v0.9.0 ist angepasst, enthält aber einen markierten Prüfhinweis für den Schuleinsatz.
+Datenschutz: keine Namen, keine IP in der Datenbank, keine Uhrzeiten und keine Reihenfolge für Lehrkräfte, Beleg und Schlüssel nur als SHA-256-Hash gespeichert. Antworten werden nach `RETENTION_DAYS` (365) gelöscht. Die Datenschutzerklärung in v0.9.0 ist angepasst, enthält aber einen markierten Prüfhinweis für den Schuleinsatz.
 
 ## Verwaltung für die Inhaber (`/admin/`)
 

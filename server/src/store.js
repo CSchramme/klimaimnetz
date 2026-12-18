@@ -39,7 +39,7 @@ export function createStore(db) {
     updateClass: db.prepare('UPDATE classes SET name = ?, is_open = ? WHERE id = ?'),
     deleteClass: db.prepare('DELETE FROM classes WHERE id = ?'),
     responsesOfClass: db.prepare(
-      'SELECT id, streaming, scrolling, videocalls, co2_g, created_at, updated_at FROM responses WHERE class_id = ? ORDER BY id'),
+      'SELECT id, streaming, scrolling, videocalls, co2_g FROM responses WHERE class_id = ? ORDER BY co2_g DESC, id'),
     responseByReceipt: db.prepare('SELECT id FROM responses WHERE class_id = ? AND receipt_hash = ?'),
     insertResponse: db.prepare(
       `INSERT INTO responses (class_id, receipt_hash, streaming, scrolling, videocalls, co2_g, created_at, updated_at)
@@ -166,7 +166,6 @@ export function createStore(db) {
         scrolling: r.scrolling,
         videocalls: r.videocalls,
         co2G: r.co2_g,
-        createdAt: r.created_at,
       }));
     },
 
@@ -283,8 +282,8 @@ export function toCsv(c, responses) {
     return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const rows = [
-    ['Klasse', 'Nr', 'Streaming (min/Tag)', 'Scrollen (min/Tag)', 'Videocalls (min/Tag)', 'CO2 (g/Tag, Beispielwerte)', 'Eingegangen'],
-    ...responses.map((r, i) => [c.name, i + 1, r.streaming, r.scrolling, r.videocalls, String(r.co2G).replace('.', ','), r.createdAt]),
+    ['Klasse', 'Nr', 'Streaming (min/Tag)', 'Scrollen (min/Tag)', 'Videocalls (min/Tag)', 'CO2 (g/Tag, Beispielwerte)'],
+    ...responses.map((r, i) => [c.name, i + 1, r.streaming, r.scrolling, r.videocalls, String(r.co2G).replace('.', ',')]),
   ];
   return '\uFEFF' + rows.map((r) => r.map(esc).join(';')).join('\r\n') + '\r\n';
 }

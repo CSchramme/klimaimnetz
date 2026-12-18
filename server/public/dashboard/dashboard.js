@@ -89,7 +89,7 @@ function viewLogin(note) {
 
   app.replaceChildren(
     h('h1', {}, 'Dashboard für Lehrkräfte'),
-    h('p', { class: 'lead' }, 'Erstelle einen Klassen-Code, gib ihn deiner Klasse und sieh anonym, wie viel digitale Zeit zusammenkommt.'),
+    h('p', { class: 'lead' }, 'Erstelle einen Klassen-Code, gib ihn deiner Klasse und sieh ohne Namen, wie viel digitale Zeit zusammenkommt.'),
     h('div', { class: 'grid cols2' },
       h('form', { class: 'panel', onsubmit: login },
         h('h2', {}, 'Anmelden'),
@@ -265,7 +265,7 @@ async function viewClass(code) {
               h('p', { class: 'muted small' }, 'Gramm CO₂ pro Tag. Basis sind Beispielwerte (Streaming 60, Scrollen 15, Videocalls 40 g pro Stunde), keine belegten Emissionsfaktoren.'),
             ),
             h('section', { class: 'panel' },
-              h('div', { class: 'tools' }, h('h3', {}, 'Einzelne Antworten (anonym)'), h('span', { class: 'sp' }),
+              h('div', { class: 'tools' }, h('h3', {}, 'Einzelne Antworten (ohne Namen, nach CO₂ sortiert)'), h('span', { class: 'sp' }),
                 h('button', { class: 'ghost danger', type: 'button', onclick: () => act(() => api('DELETE', `/api/classes/${c.code}/responses`), `Alle ${stats.count} Antworten dieser Klasse löschen?`) }, 'Alle löschen')),
               h('div', { class: 'scroll' }, h('table', {},
                 h('thead', {}, h('tr', {}, h('th', {}, 'Nr.'), h('th', {}, 'Streaming'), h('th', {}, 'Scrollen'), h('th', {}, 'Videocalls'), h('th', {}, 'CO₂ / Tag'), h('th', {}, ''))),
