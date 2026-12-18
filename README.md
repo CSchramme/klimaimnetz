@@ -10,19 +10,21 @@ server/                              Node.js-Backend + Lehrkräfte-Dashboard
 
 ## Wie es funktioniert
 
-1. Lehrkraft öffnet `/dashboard/`, erzeugt einen **Schlüssel** (ersetzt Login) und legt eine Klasse an → Klassen-Code wie `K7M-4PQ`.
-2. Schüler:innen geben den Code im CO₂-Check auf der Startseite ein und senden ihre drei Werte (Minuten pro Tag für Streaming, Scrollen, Videocalls) **ohne Namen**.
-3. Das Dashboard zeigt live Durchschnitt, Median, Verteilung und Einzelantworten, mit CSV-Export. Klassen lassen sich schließen, Antworten löschen.
+1. **Lehrkraft** registriert sich unter `/dashboard/` mit Name, E-Mail und Passwort (optional Newsletter). Sie bekommt eine E-Mail mit Bestätigungslink.
+2. Nach der Bestätigung **wartet das Konto auf Freischaltung**. Die Inhaber bekommen eine E-Mail (`ADMIN_NOTIFY_EMAIL`) und schalten das Konto unter `/admin/` frei. Erst dann ist der Login möglich, die Lehrkraft bekommt eine E-Mail.
+3. Die Lehrkraft legt eine Klasse an und bekommt einen **Klassencode** wie `K7M-4PQ`.
+4. Schülerinnen und Schüler geben den Code im CO₂-Check ein und senden ihre drei Werte (Minuten pro Tag für Streaming, Scrollen, Videocalls) **ohne Namen**.
+5. Das Dashboard zeigt live Durchschnitt, Median, Verteilung und Einzelantworten, mit CSV-Export. Klassen lassen sich schließen, Antworten löschen.
 
-Datenschutz: keine Namen, keine IP in der Datenbank, keine Uhrzeiten und keine Reihenfolge für Lehrkräfte, Beleg und Schlüssel nur als SHA-256-Hash gespeichert. Antworten werden nach `RETENTION_DAYS` (365) gelöscht. Die Datenschutzerklärung in v0.9.0 ist angepasst, enthält aber einen markierten Prüfhinweis für den Schuleinsatz.
+Sicherheit und Datenschutz: Passwörter nur als scrypt-Hash, Sitzungen als `HttpOnly`/`SameSite=Strict`-Cookie (14 Tage), Anmelde- und Registrierungs-Limits, Schutz vor fremden Seiten (Origin-Prüfung), Honigtopf gegen Bots. Antworten enthalten keine Namen, keine IP, keine Uhrzeiten und keine Reihenfolge für Lehrkräfte. Belege liegen nur als Hash in der Datenbank. Antworten werden nach `RETENTION_DAYS` (365) gelöscht, nie bestätigte Registrierungen nach 7 Tagen.
 
 ## Verwaltung für die Inhaber (`/admin/`)
 
-Eigenes Dashboard für die Inhaber der Seite: Übersicht (Lehrkräfte, Klassen, Antworten), alle Lehrkräfte und Klassen, Klassen schließen/löschen/als CSV laden, Lehrkräfte einladen oder löschen.
+Übersicht (inkl. wartender Freischaltungen), alle Lehrkräfte (freischalten, sperren, löschen, Newsletter-Liste als CSV) und alle Klassen (schließen, löschen, CSV).
 
-- **Hauptschlüssel:** die Umgebungsvariable `ADMIN_TOKEN` (mind. 12 Zeichen). Ohne sie ist `/admin/` abgeschaltet. Mit ihm meldet man sich unter `/admin/` an.
-- **3 Zugänge für Inhaber:** Im Reiter „Zugänge“ legt der Hauptschlüssel bis zu 3 persönliche Schlüssel an (`ik_…`, einmalig sichtbar). Sie sehen alles, können aber keine Zugänge verwalten. Entfernte Schlüssel gelten sofort nicht mehr.
-- Ist `ADMIN_TOKEN` gesetzt, können sich Lehrkräfte nicht mehr selbst registrieren. Neue Lehrkräfte lädst du in der Verwaltung ein und gibst ihnen den Schlüssel.
+- **Hauptschlüssel:** die Umgebungsvariable `ADMIN_TOKEN` (mind. 12 Zeichen). Ohne sie ist `/admin/` abgeschaltet, dann kann niemand Lehrkräfte freischalten.
+- **3 Zugänge für Inhaber:** Im Reiter „Zugänge“ legt der Hauptschlüssel bis zu 3 persönliche Schlüssel an (`ik_…`, einmalig sichtbar). Sie sehen alles und können freischalten, aber keine Zugänge verwalten. Entfernte Schlüssel gelten sofort nicht mehr.
+- Alte Schlüssel-Konten aus der ersten Version können sich nicht mehr anmelden. Sie erscheinen als „Altes Schlüssel-Konto“ und lassen sich löschen.
 
 ## Starten
 
@@ -45,9 +47,18 @@ Der Node-Server liefert auch die Website selbst aus (`/` = neueste Version, `/ve
    - **Dokumentenstamm:** ein leerer Unterordner, z. B. `/httpdocs/public` (anlegen). So liefert Apache/nginx nicht die alte `index.php` aus, sondern alles geht an Node.
    - **Anwendungsstartdatei:** `app.js`
    - **Anwendungsmodus:** production
-   - **Benutzerdefinierte Umgebungsvariablen:** `TRUST_PROXY=1`, `ADMIN_TOKEN=<langer Zufallswert>`, optional `DB_FILE=/var/www/vhosts/<domain>/klimaimnetz-data/klimaimnetz.db` (Ordner außerhalb von httpdocs, überlebt Neu-Deployments)
+   - **Benutzerdefinierte Umgebungsvariablen** (Vorlage: `server/.env.example`):
+     - `TRUST_PROXY=1`
+     - `BASE_URL=https://klimaimnetz.de`
+     - `ADMIN_TOKEN=<langer Zufallswert>`
+     - `ADMIN_NOTIFY_EMAIL=<Adressen der Inhaber, kommagetrennt>`
+     - `SMTP_HOST=plk2.pein-gbr.de`, `SMTP_PORT=587` (STARTTLS) oder `SMTP_PORT=465` mit `SMTP_SECURE=1`
+     - `SMTP_USER=<Postfach>`, `SMTP_PASS=<Passwort>` und `MAIL_FROM=klimaimnetz.de <no-reply@klimaimnetz.de>`
+     - optional `DB_FILE=/var/www/vhosts/<domain>/klimaimnetz-data/klimaimnetz.db` (Ordner außerhalb von httpdocs, überlebt Neu-Deployments)
+   - Das SMTP-Passwort gehört nur in Plesk, nie ins Repo. Die Absenderadresse muss zum Postfach passen, sonst lehnt der Mailserver die Mails ab.
 4. **NPM install** ist nicht nötig (keine Pakete). Auf **Anwendung neu starten** klicken.
-5. Prüfen: `https://<domain>/healthz`, `/dashboard/`, `/versions/`.
+5. Prüfen: `https://<domain>/healthz`, `/dashboard/`, `/admin/`, `/versions/`. Beim Start schreibt der Server in das Log, ob `SMTP_HOST`, `BASE_URL` und `ADMIN_TOKEN` gesetzt sind.
+6. E-Mail testen: Als Lehrkraft registrieren, der Bestätigungslink muss ankommen. Fehler beim Senden stehen im Node-Log (`[mail] Senden … fehlgeschlagen`).
 
 Hinweis: Der Ordner `server/data` (Standard-Datenbankort) darf nicht beim Deployment gelöscht werden. Mit `DB_FILE` außerhalb des Repos ist das ausgeschlossen.
 
@@ -70,12 +81,14 @@ Neue Website-Versionen: Ordner `versions/vX.Y.Z/` mit `index.html` und `changelo
 |---|---|---|
 | GET | `/api/join/:code` | öffentlich: Klassenname, offen/geschlossen |
 | POST | `/api/join/:code/responses` | öffentlich: `{streaming, scrolling, videocalls, receipt?}` (Minuten 0–720) |
-| POST | `/api/teachers` | Schlüssel erzeugen (mit `ADMIN_TOKEN`: Header `X-Admin-Token`) |
-| * | `/api/admin/...` | Verwaltung: Hauptschlüssel oder Inhaber-Zugang als Bearer |
+| POST | `/api/auth/register` | `{name, email, password, newsletter?}` |
+| POST | `/api/auth/verify` | `{token}` aus der E-Mail |
+| POST | `/api/auth/login`, `/logout` | Sitzung per Cookie |
+| POST | `/api/auth/forgot`, `/reset` | Passwort zurücksetzen |
+| GET/PATCH | `/api/auth/me` | Lehrkraft: Konto, Newsletter |
 | GET | `/api/me` | Lehrkraft: eigene Klassen |
 | POST | `/api/classes` | Lehrkraft: `{name}` |
 | GET/PATCH/DELETE | `/api/classes/:code` | Lehrkraft: Details + Auswertung / `{name?, open?}` / löschen |
 | GET | `/api/classes/:code/export.csv` | Lehrkraft |
 | DELETE | `/api/classes/:code/responses[/:id]` | Lehrkraft |
-
-Lehrkräfte-Endpunkte erwarten `Authorization: Bearer <Schlüssel>`.
+| * | `/api/admin/...` | Verwaltung: Hauptschlüssel oder Inhaber-Zugang als `Authorization: Bearer` |

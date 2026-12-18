@@ -1,13 +1,23 @@
 import { CATEGORIES, FACTORS, MAX_MINUTES, MAX_OWNERS } from './config.js';
-import { generateClassCode, generateKey, generateReceipt, sha256 } from './security.js';
+import { generateClassCode, generateKey, generateReceipt, sha256, hashPassword, verifyPassword, newToken } from './security.js';
 
 const now = () => new Date().toISOString();
 
 export class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    if (code) this.code = code;
   }
+}
+
+export function rowsToCsv(rows) {
+  const esc = (v) => {
+    let s = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // CSV-Injection in Excel verhindern
+    return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return '\uFEFF' + rows.map((r) => r.map(esc).join(';')).join('\r\n') + '\r\n';
 }
 
 export function validateAnswers(body) {
@@ -30,7 +40,31 @@ const round1 = (n) => Math.round(n * 10) / 10;
 export function createStore(db) {
   const q = {
     teacherByHash: db.prepare('SELECT * FROM teachers WHERE key_hash = ?'),
-    insertTeacher: db.prepare('INSERT INTO teachers (key_hash, name, created_at) VALUES (?, ?, ?)'),
+    teacherById: db.prepare('SELECT * FROM teachers WHERE id = ?'),
+    teacherByEmail: db.prepare('SELECT * FROM teachers WHERE email = ?'),
+    insertAccount: db.prepare(
+      `INSERT INTO teachers (key_hash, name, email, password_hash, status, newsletter, newsletter_at, created_at)
+       VALUES (?, ?, ?, ?, 'pending_email', ?, ?, ?)`),
+    setStatus: db.prepare('UPDATE teachers SET status = ?, approved_at = ? WHERE id = ?'),
+    setVerified: db.prepare("UPDATE teachers SET email_verified_at = ?, status = CASE WHEN status = 'pending_email' THEN 'pending_approval' ELSE status END WHERE id = ?"),
+    setPassword: db.prepare('UPDATE teachers SET password_hash = ? WHERE id = ?'),
+    setNewsletter: db.prepare('UPDATE teachers SET newsletter = ?, newsletter_at = ? WHERE id = ?'),
+    setName: db.prepare('UPDATE teachers SET name = ? WHERE id = ?'),
+    insertSession: db.prepare('INSERT INTO sessions (token_hash, teacher_id, created_at, expires_at) VALUES (?, ?, ?, ?)'),
+    sessionTeacher: db.prepare(
+      `SELECT t.* FROM sessions s JOIN teachers t ON t.id = s.teacher_id WHERE s.token_hash = ? AND s.expires_at > ?`),
+    deleteSession: db.prepare('DELETE FROM sessions WHERE token_hash = ?'),
+    deleteSessionsOf: db.prepare('DELETE FROM sessions WHERE teacher_id = ?'),
+    insertToken: db.prepare('INSERT INTO email_tokens (token_hash, teacher_id, purpose, expires_at) VALUES (?, ?, ?, ?)'),
+    deleteTokensOf: db.prepare('DELETE FROM email_tokens WHERE teacher_id = ? AND purpose = ?'),
+    tokenByHash: db.prepare('SELECT * FROM email_tokens WHERE token_hash = ? AND purpose = ? AND expires_at > ?'),
+    deleteToken: db.prepare('DELETE FROM email_tokens WHERE token_hash = ?'),
+    newsletterList: db.prepare(
+      "SELECT name, email, newsletter_at FROM teachers WHERE newsletter = 1 AND email_verified_at IS NOT NULL AND status != 'blocked' ORDER BY id"),
+    pendingCount: db.prepare("SELECT COUNT(*) AS n FROM teachers WHERE status = 'pending_approval'"),
+    purgeAccounts: db.prepare("DELETE FROM teachers WHERE status = 'pending_email' AND created_at < ?"),
+    purgeSessions: db.prepare('DELETE FROM sessions WHERE expires_at < ?'),
+    purgeTokens: db.prepare('DELETE FROM email_tokens WHERE expires_at < ?'),
     classByCode: db.prepare('SELECT * FROM classes WHERE code = ?'),
     insertClass: db.prepare('INSERT INTO classes (code, name, teacher_id, is_open, created_at) VALUES (?, ?, ?, 1, ?)'),
     classesOfTeacher: db.prepare(
@@ -63,7 +97,7 @@ export function createStore(db) {
       (SELECT COUNT(*) FROM responses) AS responses,
       (SELECT COUNT(*) FROM responses WHERE created_at >= ?) AS responses_7d,
       (SELECT AVG(co2_g) FROM responses) AS avg_co2`),
-    allTeachers: db.prepare(`SELECT t.id, t.name, t.created_at,
+    allTeachers: db.prepare(`SELECT t.id, t.name, t.email, t.status, t.newsletter, t.email_verified_at, t.approved_at, t.created_at,
       (SELECT COUNT(*) FROM classes c WHERE c.teacher_id = t.id) AS classes,
       (SELECT COUNT(*) FROM responses r JOIN classes c ON c.id = r.class_id WHERE c.teacher_id = t.id) AS responses,
       (SELECT MAX(r.updated_at) FROM responses r JOIN classes c ON c.id = r.class_id WHERE c.teacher_id = t.id) AS last_activity
@@ -84,16 +118,107 @@ export function createStore(db) {
   });
 
   return {
-    createTeacher(name = '') {
-      const key = generateKey();
-      q.insertTeacher.run(sha256(key), String(name).trim().slice(0, 80), now());
-      return key;
+    // ---- Konten (E-Mail + Passwort) ----
+    accountView(t) {
+      return { name: t.name, email: t.email, status: t.status, newsletter: !!t.newsletter };
     },
 
-    teacherFromKey(key) {
-      if (typeof key !== 'string' || key.length < 20 || key.length > 80) return null;
-      return q.teacherByHash.get(sha256(key)) ?? null;
+    /** Neues Konto. Gibt {existing} zurück, wenn die E-Mail schon vergeben ist (ohne das dem Aufrufer zu verraten). */
+    async register({ email, password, name, newsletter }) {
+      const mail = String(email ?? '').trim().toLowerCase();
+      if (mail.length > 120 || !/^[^\s@<>"',;:]+@[^\s@<>"',;:]+\.[a-z]{2,}$/i.test(mail)) throw new HttpError(400, 'Bitte gib eine gültige E-Mail-Adresse ein.');
+      const clean = String(name ?? '').trim().replace(/\s+/g, ' ');
+      if (clean.length < 2 || clean.length > 80) throw new HttpError(400, 'Bitte gib deinen Namen an (2 bis 80 Zeichen).');
+      if (typeof password !== 'string' || password.length < 10) throw new HttpError(400, 'Das Passwort braucht mindestens 10 Zeichen.');
+      if (password.length > 200) throw new HttpError(400, 'Das Passwort ist zu lang.');
+      const existing = q.teacherByEmail.get(mail);
+      if (existing) return { existing };
+      const optin = newsletter === true;
+      const t = now();
+      q.insertAccount.run(sha256(generateKey()), clean, mail, await hashPassword(password), optin ? 1 : 0, optin ? t : null, t);
+      return { teacher: q.teacherByEmail.get(mail) };
     },
+
+    teacherByEmail: (email) => q.teacherByEmail.get(String(email ?? '').trim().toLowerCase()) ?? null,
+    teacherById: (id) => q.teacherById.get(id) ?? null,
+
+    /** E-Mail-Token (Bestätigung oder Passwort-Reset). Ältere Tokens gleicher Art werden ungültig. */
+    createEmailToken(teacherId, purpose, ttlMs) {
+      const token = newToken();
+      q.deleteTokensOf.run(teacherId, purpose);
+      q.insertToken.run(sha256(token), teacherId, purpose, new Date(Date.now() + ttlMs).toISOString());
+      return token;
+    },
+    consumeEmailToken(token, purpose) {
+      if (typeof token !== 'string' || token.length < 20 || token.length > 80) return null;
+      const row = q.tokenByHash.get(sha256(token), purpose, now());
+      if (!row) return null;
+      q.deleteToken.run(row.token_hash);
+      return q.teacherById.get(row.teacher_id) ?? null;
+    },
+
+    /** Bestätigt die E-Mail. Gibt {teacher, becamePending} zurück oder null bei ungültigem Link. */
+    verifyEmail(token) {
+      const t = this.consumeEmailToken(token, 'verify');
+      if (!t) return null;
+      const was = t.status;
+      q.setVerified.run(now(), t.id);
+      return { teacher: q.teacherById.get(t.id), becamePending: was === 'pending_email' };
+    },
+
+    /** Prüft Zugangsdaten, gibt das Konto zurück oder null. Rechnet auch bei unbekannter E-Mail (Timing). */
+    async checkLogin(email, password) {
+      const t = q.teacherByEmail.get(String(email ?? '').trim().toLowerCase());
+      const ok = await verifyPassword(String(password ?? '').slice(0, 200), t?.password_hash);
+      return ok ? t : null;
+    },
+
+    createSession(teacherId, ttlMs = 14 * 86400_000) {
+      const token = newToken();
+      q.insertSession.run(sha256(token), teacherId, now(), new Date(Date.now() + ttlMs).toISOString());
+      return token;
+    },
+    teacherFromSession(token) {
+      if (typeof token !== 'string' || token.length < 20 || token.length > 80) return null;
+      const t = q.sessionTeacher.get(sha256(token), now());
+      return t && t.status === 'approved' ? t : null;
+    },
+    deleteSession: (token) => void q.deleteSession.run(sha256(String(token ?? ''))),
+
+    async setPassword(teacherId, password) {
+      if (typeof password !== 'string' || password.length < 10) throw new HttpError(400, 'Das Passwort braucht mindestens 10 Zeichen.');
+      if (password.length > 200) throw new HttpError(400, 'Das Passwort ist zu lang.');
+      q.setPassword.run(await hashPassword(password), teacherId);
+      q.deleteSessionsOf.run(teacherId);
+    },
+
+    updateAccount(t, { newsletter, name }) {
+      if (name !== undefined) {
+        const clean = String(name).trim().replace(/\s+/g, ' ');
+        if (clean.length < 2 || clean.length > 80) throw new HttpError(400, 'Der Name braucht 2 bis 80 Zeichen.');
+        q.setName.run(clean, t.id);
+      }
+      if (newsletter !== undefined) {
+        if (typeof newsletter !== 'boolean') throw new HttpError(400, '"newsletter" muss true oder false sein.');
+        q.setNewsletter.run(newsletter ? 1 : 0, newsletter ? now() : null, t.id);
+      }
+      return this.accountView(q.teacherById.get(t.id));
+    },
+
+    /** Freischalten oder sperren (durch die Inhaber). */
+    setTeacherStatus(id, status) {
+      const t = q.teacherById.get(id);
+      if (!t) throw new HttpError(404, 'Lehrkraft nicht gefunden.');
+      if (!['approved', 'blocked'].includes(status)) throw new HttpError(400, 'Status muss "approved" oder "blocked" sein.');
+      if (t.status === 'legacy') throw new HttpError(400, 'Alte Schlüssel-Konten haben keine E-Mail und können nicht freigeschaltet werden. Bitte löschen.');
+      const wasApproved = t.status === 'approved';
+      q.setStatus.run(status, status === 'approved' ? (t.approved_at ?? now()) : t.approved_at, id);
+      if (status === 'blocked') q.deleteSessionsOf.run(id);
+      return { teacher: q.teacherById.get(id), newlyApproved: status === 'approved' && !wasApproved };
+    },
+
+    newsletterList: () => q.newsletterList.all(),
+    pendingApprovalCount: () => q.pendingCount.get().n,
 
     listClasses(teacher) {
       return q.classesOfTeacher.all(teacher.id).map((c) => classView(c, c.response_count));
@@ -208,11 +333,16 @@ export function createStore(db) {
         openClasses: t.open_classes,
         responses: t.responses,
         responsesLast7Days: t.responses_7d,
+        pendingApproval: q.pendingCount.get().n,
         avgCo2G: t.avg_co2 == null ? null : round1(t.avg_co2),
       };
     },
     allTeachers() {
-      return q.allTeachers.all().map((t) => ({ id: t.id, name: t.name, createdAt: t.created_at, classes: t.classes, responses: t.responses, lastActivity: t.last_activity }));
+      return q.allTeachers.all().map((t) => ({
+        id: t.id, name: t.name, email: t.email, status: t.status, newsletter: !!t.newsletter,
+        verifiedAt: t.email_verified_at, approvedAt: t.approved_at, createdAt: t.created_at,
+        classes: t.classes, responses: t.responses, lastActivity: t.last_activity,
+      }));
     },
     deleteTeacher(id) {
       if (!Number.isInteger(id) || q.deleteTeacher.run(id).changes === 0) throw new HttpError(404, 'Lehrkraft nicht gefunden.');
@@ -223,6 +353,14 @@ export function createStore(db) {
         teacher: c.teacher_name,
         avgCo2G: c.avg_co2 == null ? null : round1(c.avg_co2),
       }));
+    },
+
+    purgeStale() {
+      const t = now();
+      q.purgeSessions.run(t);
+      q.purgeTokens.run(t);
+      // Nie bestätigte Registrierungen nach 7 Tagen entfernen
+      q.purgeAccounts.run(new Date(Date.now() - 7 * 86400_000).toISOString());
     },
 
     purgeOlderThan(days) {

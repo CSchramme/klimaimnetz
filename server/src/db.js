@@ -45,9 +45,42 @@ CREATE TABLE IF NOT EXISTS responses (
 );
 `;
 
+const SCHEMA_ACCOUNTS = `
+CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_email ON teachers(email) WHERE email IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  teacher_id INTEGER NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_teacher ON sessions(teacher_id);
+
+CREATE TABLE IF NOT EXISTS email_tokens (
+  token_hash TEXT PRIMARY KEY,
+  teacher_id INTEGER NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
+  purpose    TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+`;
+
+// Konten mit E-Mail/Passwort. Alte Schlüssel-Konten bleiben als status 'legacy' erhalten (kein Login mehr).
+const NEW_TEACHER_COLUMNS = [
+  ['email', 'TEXT'],
+  ['password_hash', 'TEXT'],
+  ['status', "TEXT NOT NULL DEFAULT 'legacy'"],
+  ['email_verified_at', 'TEXT'],
+  ['approved_at', 'TEXT'],
+  ['newsletter', 'INTEGER NOT NULL DEFAULT 0'],
+  ['newsletter_at', 'TEXT'],
+];
+
 export function openDb(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);
+  const have = new Set(db.prepare('PRAGMA table_info(teachers)').all().map((c) => c.name));
+  for (const [name, def] of NEW_TEACHER_COLUMNS) if (!have.has(name)) db.exec(`ALTER TABLE teachers ADD COLUMN ${name} ${def}`);
+  db.exec(SCHEMA_ACCOUNTS);
   return db;
 }

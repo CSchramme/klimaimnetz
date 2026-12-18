@@ -19,23 +19,10 @@ const h = (tag, attrs = {}, ...kids) => {
 const num = (n, d = 1) => Number(n).toLocaleString('de-DE', { maximumFractionDigits: d });
 const hm = (m) => `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
 
-// ---- Schlüssel (nur im Browser, wird als Bearer-Token gesendet) ----
-const getKey = () => localStorage.getItem(KEY) || sessionStorage.getItem(KEY);
-const setKey = (k, remember) => {
-  localStorage.removeItem(KEY);
-  sessionStorage.removeItem(KEY);
-  (remember ? localStorage : sessionStorage).setItem(KEY, k);
-};
-const clearKey = () => {
-  localStorage.removeItem(KEY);
-  sessionStorage.removeItem(KEY);
-};
-
-async function api(method, url, body, { raw = false, headers = {} } = {}) {
-  const key = getKey();
+async function api(method, url, body, { raw = false } = {}) {
   const res = await fetch(url, {
     method,
-    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(key ? { Authorization: `Bearer ${key}` } : {}), ...headers },
+    headers: body ? { 'Content-Type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,
   });
   if (raw && res.ok) return res;
@@ -43,6 +30,7 @@ async function api(method, url, body, { raw = false, headers = {} } = {}) {
   if (!res.ok) {
     const err = new Error(data.error || `Fehler ${res.status}`);
     err.status = res.status;
+    err.code = data.code;
     throw err;
   }
   return data;
@@ -50,90 +38,118 @@ async function api(method, url, body, { raw = false, headers = {} } = {}) {
 
 let refreshTimer = 0;
 const stopRefresh = () => clearInterval(refreshTimer);
+let account = null;
 
-// ---- Ansicht: Anmeldung ----
-function viewLogin(note) {
+const field = (id, label, attrs = {}) => {
+  const input = h('input', { id, name: id, ...attrs });
+  return [h('label', { for: id }, label), input, input];
+};
+const lab = (id, label, attrs) => { const [l, i] = field(id, label, attrs); return { node: h('div', { style: 'margin-bottom:14px' }, l, i), input: i }; };
+const note = () => h('p', { class: 'msg', role: 'status' });
+const say = (el, text, kind) => { el.className = 'msg' + (kind ? ' ' + kind : ''); el.textContent = text; };
+
+// ---- Ansicht: Anmelden / Registrieren ----
+function viewAuth(mode = 'login', info) {
+  stopRefresh();
   who.hidden = true;
-  const msg = h('p', { class: 'msg' + (note ? ' err' : ''), role: 'status' }, note || '');
-  const keyIn = h('input', { type: 'password', id: 'key', autocomplete: 'current-password', placeholder: 'lk_…', spellcheck: 'false' });
-  const remember = h('input', { type: 'checkbox', id: 'remember', checked: true });
-  const nameIn = h('input', { type: 'text', id: 'tname', maxlength: '80', placeholder: 'z. B. Frau Muster (optional)', autocomplete: 'off' });
-  const adminIn = h('input', { type: 'password', id: 'admin', autocomplete: 'off', placeholder: 'Nur falls der Server einen verlangt' });
+  const msg = note();
+  if (info) say(msg, info.text, info.kind);
 
-  const login = async (e) => {
-    e.preventDefault();
-    const k = keyIn.value.trim();
-    if (!k) return;
-    setKey(k, remember.checked);
-    try {
-      await api('GET', '/api/me');
-      location.hash = '#/';
-      route();
-    } catch (err) {
-      clearKey();
-      msg.className = 'msg err';
-      msg.textContent = err.status === 401 ? 'Dieser Schlüssel ist ungültig.' : err.message;
-    }
-  };
-  const create = async (e) => {
-    e.preventDefault();
-    try {
-      const { key } = await api('POST', '/api/teachers', { name: nameIn.value }, { headers: adminIn.value ? { 'X-Admin-Token': adminIn.value } : {} });
-      setKey(key, true);
-      viewNewKey(key);
-    } catch (err) {
-      msg.className = 'msg err';
-      msg.textContent = err.message;
-    }
-  };
+  const tabs = h('div', { class: 'tabs', role: 'tablist' },
+    ['login', 'register'].map((m) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(mode === m), onclick: () => viewAuth(m) }, m === 'login' ? 'Anmelden' : 'Registrieren')));
 
+  let form;
+  if (mode === 'login') {
+    const email = lab('email', 'E-Mail', { type: 'email', autocomplete: 'username', required: true });
+    const pw = lab('password', 'Passwort', { type: 'password', autocomplete: 'current-password', required: true });
+    form = h('form', { class: 'panel', onsubmit: async (e) => {
+      e.preventDefault();
+      say(msg, 'Melde an …');
+      try {
+        account = await api('POST', '/api/auth/login', { email: email.input.value, password: pw.input.value });
+        location.hash = '#/';
+        route();
+      } catch (err) {
+        say(msg, err.message, err.code === 'pending_approval' || err.code === 'pending_email' ? '' : 'err');
+      }
+    } },
+      email.node, pw.node,
+      h('button', { class: 'btn', type: 'submit' }, 'Anmelden'),
+      h('p', { class: 'small' }, h('a', { href: '#/forgot' }, 'Passwort vergessen?')),
+      msg);
+  } else {
+    const name = lab('name', 'Dein Name', { type: 'text', autocomplete: 'name', required: true, maxlength: '80' });
+    const email = lab('email', 'E-Mail (am besten die Schul-Adresse)', { type: 'email', autocomplete: 'username', required: true, maxlength: '120' });
+    const pw = lab('password', 'Passwort (mindestens 10 Zeichen)', { type: 'password', autocomplete: 'new-password', required: true, minlength: '10', maxlength: '200' });
+    const news = h('input', { type: 'checkbox', id: 'news' });
+    const trap = h('input', { type: 'text', name: 'website', tabindex: '-1', autocomplete: 'off', 'aria-hidden': 'true', style: 'position:absolute;left:-9999px;width:1px;height:1px' });
+    form = h('form', { class: 'panel', onsubmit: async (e) => {
+      e.preventDefault();
+      say(msg, 'Sende …');
+      try {
+        const r = await api('POST', '/api/auth/register', { name: name.input.value, email: email.input.value, password: pw.input.value, newsletter: news.checked, website: trap.value });
+        viewMessage('Fast geschafft', [r.message, 'Klicke in der E-Mail auf den Bestätigungslink. Danach prüfen wir dein Konto und schalten es frei. Du bekommst dazu noch eine E-Mail.']);
+      } catch (err) { say(msg, err.message, 'err'); }
+    } },
+      h('p', { class: 'muted' }, 'Das Dashboard ist für Lehrkräfte. Wir schalten jedes Konto von Hand frei.'),
+      name.node, email.node, pw.node, trap,
+      h('p', {}, h('label', { for: 'news', class: 'small' }, news, ' Ich möchte gelegentlich Neuigkeiten zu klimaimnetz.de per E-Mail bekommen (freiwillig, jederzeit im Konto abbestellbar).')),
+      h('p', { class: 'muted small' }, 'Wir speichern deinen Namen, deine E-Mail-Adresse und dein Passwort (nur als Prüfwert). Du brauchst sie zum Anmelden und damit wir dich freischalten und erreichen können. Gelöscht wird alles, wenn du uns darum bittest.'),
+      h('button', { class: 'btn', type: 'submit' }, 'Konto beantragen'),
+      msg);
+  }
   app.replaceChildren(
     h('h1', {}, 'Dashboard für Lehrkräfte'),
-    h('p', { class: 'lead' }, 'Erstelle einen Klassen-Code, gib ihn deiner Klasse und sieh ohne Namen, wie viel digitale Zeit zusammenkommt.'),
-    h('div', { class: 'grid cols2' },
-      h('form', { class: 'panel', onsubmit: login },
-        h('h2', {}, 'Anmelden'),
-        h('p', { class: 'muted' }, 'Du hast schon einen Schlüssel? Dann trage ihn hier ein.'),
-        h('label', { for: 'key' }, 'Lehrkräfte-Schlüssel'), keyIn,
-        h('p', {}, h('label', { for: 'remember', class: 'small' }, remember, ' Auf diesem Gerät angemeldet bleiben')),
-        h('button', { class: 'btn', type: 'submit' }, 'Anmelden'),
-      ),
-      h('form', { class: 'panel', onsubmit: create },
-        h('h2', {}, 'Neu hier?'),
-        h('p', { class: 'muted' }, 'Du bekommst einen persönlichen Schlüssel. Er ersetzt Benutzername und Passwort.'),
-        h('label', { for: 'tname' }, 'Dein Name'), nameIn,
-        h('details', {}, h('summary', {}, 'Admin-Token'), h('p', {}, adminIn)),
-        h('button', { class: 'btn lime', type: 'submit' }, 'Schlüssel erzeugen'),
-      ),
-    ),
-    msg,
-  );
+    h('p', { class: 'lead' }, 'Erstelle einen Klassencode, gib ihn deiner Klasse und sieh ohne Namen, wie viel digitale Zeit zusammenkommt.'),
+    tabs, h('div', { style: 'max-width:560px' }, form));
 }
 
-function viewNewKey(key) {
-  const copied = h('span', { class: 'msg ok', role: 'status' });
+function viewMessage(title, lines, extra) {
+  app.replaceChildren(h('h1', {}, title), h('div', { class: 'panel', style: 'max-width:620px' }, lines.map((l) => h('p', {}, l)), extra, h('p', {}, h('a', { class: 'btn small', href: '#/login' }, 'Zur Anmeldung'))));
+}
+
+function viewForgot() {
+  who.hidden = true;
+  const msg = note();
+  const email = lab('email', 'E-Mail', { type: 'email', autocomplete: 'username', required: true });
   app.replaceChildren(
-    h('h1', {}, 'Dein Schlüssel'),
-    h('div', { class: 'panel' },
-      h('p', {}, 'Speichere ihn jetzt, zum Beispiel in deinem Passwortmanager. Wir können ihn nicht wiederherstellen. Wer den Schlüssel hat, sieht deine Klassen.'),
-      h('div', { class: 'keybox', id: 'keybox' }, key),
-      h('div', { class: 'tools' },
-        h('button', { class: 'btn small', type: 'button', onclick: async () => {
-          try { await navigator.clipboard.writeText(key); copied.textContent = 'Kopiert.'; } catch { copied.textContent = 'Bitte markieren und kopieren.'; }
-        } }, 'Kopieren'),
-        copied,
-        h('span', { class: 'sp' }),
-        h('button', { class: 'btn', type: 'button', onclick: () => { location.hash = '#/'; route(); } }, 'Weiter zu meinen Klassen'),
-      ),
-    ),
-  );
+    h('h1', {}, 'Passwort vergessen'),
+    h('form', { class: 'panel', style: 'max-width:560px', onsubmit: async (e) => {
+      e.preventDefault();
+      try { const r = await api('POST', '/api/auth/forgot', { email: email.input.value }); say(msg, r.message, 'ok'); } catch (err) { say(msg, err.message, 'err'); }
+    } }, h('p', { class: 'muted' }, 'Wir schicken dir einen Link zum Zurücksetzen.'), email.node, h('button', { class: 'btn', type: 'submit' }, 'Link senden'), msg,
+      h('p', { class: 'small' }, h('a', { href: '#/login' }, '← Zurück zur Anmeldung'))));
+}
+
+function viewReset(token) {
+  who.hidden = true;
+  const msg = note();
+  const pw = lab('password', 'Neues Passwort (mindestens 10 Zeichen)', { type: 'password', autocomplete: 'new-password', required: true, minlength: '10', maxlength: '200' });
+  app.replaceChildren(
+    h('h1', {}, 'Neues Passwort'),
+    h('form', { class: 'panel', style: 'max-width:560px', onsubmit: async (e) => {
+      e.preventDefault();
+      try { await api('POST', '/api/auth/reset', { token, password: pw.input.value }); viewAuth('login', { text: 'Dein Passwort ist geändert. Du kannst dich jetzt anmelden.', kind: 'ok' }); location.hash = '#/login'; } catch (err) { say(msg, err.message, 'err'); }
+    } }, pw.node, h('button', { class: 'btn', type: 'submit' }, 'Passwort speichern'), msg));
+}
+
+async function viewVerify(token) {
+  who.hidden = true;
+  app.replaceChildren(h('h1', {}, 'E-Mail bestätigen'), h('p', { class: 'lead' }, 'Einen Moment …'));
+  try {
+    const r = await api('POST', '/api/auth/verify', { token });
+    viewMessage('E-Mail bestätigt', r.status === 'approved'
+      ? ['Danke! Dein Konto ist bereits freigeschaltet.']
+      : ['Danke! Wir prüfen dein Konto und schalten es frei. Du bekommst dann eine E-Mail.']);
+  } catch (err) { viewMessage('Das hat nicht geklappt', [err.message]); }
 }
 
 // ---- Ansicht: Klassenliste ----
 async function viewClasses() {
   const me = await api('GET', '/api/me');
   who.hidden = false;
-  const msg = h('p', { class: 'msg', role: 'status' });
+  document.getElementById('whoName').textContent = me.name;
+  const msg = note();
   const nameIn = h('input', { type: 'text', id: 'cname', maxlength: '60', placeholder: 'z. B. 8b Biologie', autocomplete: 'off', required: true });
 
   const list = me.classes.length
@@ -148,7 +164,7 @@ async function viewClasses() {
 
   app.replaceChildren(
     h('h1', {}, me.name ? `Hallo, ${me.name}` : 'Meine Klassen'),
-    h('p', { class: 'lead' }, 'Jede Klasse hat einen eigenen Code. Schüler:innen geben ihn auf klimaimnetz.de im CO₂-Check ein.'),
+    h('p', { class: 'lead' }, 'Jede Klasse hat einen eigenen Code. Die Klasse gibt ihn auf klimaimnetz.de im CO₂-Check ein.'),
     list,
     h('form', { class: 'panel', onsubmit: async (e) => {
       e.preventDefault();
@@ -163,6 +179,27 @@ async function viewClasses() {
         h('button', { class: 'btn', type: 'submit' }, 'Code erzeugen'),
       ),
       msg,
+    ),
+  );
+}
+
+// ---- Ansicht: Konto ----
+async function viewAccount() {
+  const a = await api('GET', '/api/auth/me');
+  who.hidden = false;
+  const msg = note();
+  const news = h('input', { type: 'checkbox', id: 'news', checked: a.newsletter });
+  app.replaceChildren(
+    h('a', { class: 'back', href: '#/' }, '← Meine Klassen'),
+    h('h1', {}, 'Konto'),
+    h('div', { class: 'panel', style: 'max-width:620px' },
+      h('p', {}, h('strong', {}, a.name), h('br'), a.email),
+      h('p', {}, h('label', { for: 'news' }, news, ' Neuigkeiten per E-Mail bekommen')),
+      h('button', { class: 'btn small', type: 'button', onclick: async () => {
+        try { await api('PATCH', '/api/auth/me', { newsletter: news.checked }); say(msg, news.checked ? 'Du bekommst Neuigkeiten.' : 'Du bekommst keine Neuigkeiten mehr.', 'ok'); } catch (err) { say(msg, err.message, 'err'); }
+      } }, 'Speichern'),
+      msg,
+      h('p', { class: 'muted small' }, 'Konto oder Daten löschen lassen: schreib uns kurz per E-Mail.'),
     ),
   );
 }
@@ -183,7 +220,7 @@ async function viewClass(code) {
       render(await api('GET', `/api/classes/${code}`));
       status.textContent = 'Aktualisiert ' + new Date().toLocaleTimeString('de-DE');
     } catch (err) {
-      if (err.status === 401) return viewLogin('Bitte melde dich erneut an.');
+      if (err.status === 401) { stopRefresh(); return viewAuth('login', { text: 'Bitte melde dich erneut an.', kind: 'err' }); }
       if (err.status === 404) { stopRefresh(); body.replaceChildren(h('p', { class: 'panel empty' }, 'Diese Klasse gibt es nicht (mehr).')); return; }
       status.textContent = err.message;
     } finally { busy = false; }
@@ -222,9 +259,9 @@ async function viewClass(code) {
           h('div', { class: 'grow' },
             h('span', { class: 'pill' + (c.open ? '' : ' closed') }, c.open ? 'Nimmt Antworten an' : 'Geschlossen'),
             h('h1', {}, c.name),
-            h('p', {}, 'Klassen-Code für die Schüler:innen'),
-            h('div', { class: 'code huge', 'aria-label': `Klassen-Code ${c.displayCode.split('').join(' ')}` }, c.displayCode),
-            h('p', { class: 'small' }, 'Eingeben unter ', h('a', { href: joinUrl, target: '_blank', rel: 'noopener' }, 'klimaimnetz.de → CO₂-Check'), ' im Feld „Klassen-Code“.'),
+            h('p', {}, 'Klassencode für deine Klasse'),
+            h('div', { class: 'code huge', 'aria-label': `Klassencode ${c.displayCode.split('').join(' ')}` }, c.displayCode),
+            h('p', { class: 'small' }, 'Eingeben unter ', h('a', { href: joinUrl, target: '_blank', rel: 'noopener' }, 'klimaimnetz.de → CO₂-Check'), ' im Feld „Klassencode“.'),
           ),
         ),
       ),
@@ -285,16 +322,28 @@ async function viewClass(code) {
 // ---- Routing ----
 async function route() {
   stopRefresh();
-  if (!getKey()) return viewLogin();
+  const h1 = location.hash;
+  let m;
+  if ((m = /^#\/verify\/([\w-]+)$/.exec(h1))) return viewVerify(m[1]);
+  if ((m = /^#\/reset\/([\w-]+)$/.exec(h1))) return viewReset(m[1]);
+  if (h1 === '#/forgot') return viewForgot();
+  if (h1 === '#/login') return viewAuth('login');
   try {
-    const m = /^#\/class\/([A-Za-z0-9]{6})$/.exec(location.hash);
+    if (h1 === '#/account') return await viewAccount();
+    m = /^#\/class\/([A-Za-z0-9]{6})$/.exec(h1);
     if (m) await viewClass(m[1].toUpperCase());
     else await viewClasses();
   } catch (err) {
-    if (err.status === 401) { clearKey(); viewLogin('Dein Schlüssel ist nicht mehr gültig.'); }
+    if (err.status === 401) viewAuth('login');
     else app.replaceChildren(h('p', { class: 'panel empty' }, err.message));
   }
 }
-document.getElementById('logout').addEventListener('click', () => { clearKey(); stopRefresh(); location.hash = ''; viewLogin(); });
+document.getElementById('logout').addEventListener('click', async () => {
+  stopRefresh();
+  try { await api('POST', '/api/auth/logout'); } catch {}
+  account = null;
+  location.hash = '#/login';
+  viewAuth('login');
+});
 addEventListener('hashchange', route);
 route();

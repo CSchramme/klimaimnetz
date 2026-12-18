@@ -1,7 +1,8 @@
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
-import { createStore, computeStats, toCsv, HttpError } from './store.js';
+import { createStore, computeStats, toCsv, rowsToCsv, HttpError } from './store.js';
+import { createMailer, mails } from './mail.js';
 import crypto from 'node:crypto';
 import { createLimiter, normalizeCode, formatCode } from './security.js';
 import { sendFile } from './static.js';
@@ -10,7 +11,7 @@ import { CATEGORIES, FACTORS, MAX_MINUTES, MAX_OWNERS } from './config.js';
 
 const MAX_BODY = 8 * 1024;
 
-export function createApp(config, db) {
+export function createApp(config, db, mailer = createMailer(config)) {
   const store = createStore(db);
   const limit = createLimiter();
 
@@ -61,12 +62,31 @@ export function createApp(config, db) {
     });
   }
 
+  const COOKIE = 'kin_session';
+  const SESSION_DAYS = 14;
+  const cookies = (req) => Object.fromEntries(String(req.headers.cookie || '').split(';').map((c) => c.trim().split(/=(.*)/s).slice(0, 2)).filter(([k]) => k));
+  const isHttps = (req) => !!req.socket.encrypted || (config.trustProxy && req.headers['x-forwarded-proto'] === 'https');
+  const sessionCookie = (req, value, maxAgeSec) =>
+    `${COOKIE}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAgeSec}${isHttps(req) ? '; Secure' : ''}`;
+
+  /** Schutz vor fremden Seiten: Bei schreibenden Anfragen muss der Origin zur Seite passen. */
+  function sameOrigin(req) {
+    const origin = req.headers.origin;
+    if (!origin) return;
+    const host = (config.trustProxy && req.headers['x-forwarded-host']) || req.headers.host;
+    let ok = false;
+    try { ok = new URL(origin).host === host; } catch {}
+    if (!ok) throw new HttpError(403, 'Anfrage von einer fremden Seite abgelehnt.');
+  }
+
   function teacherAuth(req) {
-    const m = /^Bearer (\S+)$/.exec(req.headers.authorization || '');
-    const t = m && store.teacherFromKey(m[1]);
-    if (!t) throw new HttpError(401, 'Lehrkräfte-Schlüssel fehlt oder ist ungültig.');
+    if (req.method !== 'GET' && req.method !== 'HEAD') sameOrigin(req);
+    const t = store.teacherFromSession(cookies(req)[COOKIE]);
+    if (!t) throw new HttpError(401, 'Bitte melde dich an.');
     return t;
   }
+
+  const link = (hash) => `${config.baseUrl}${hash}`;
 
   // Verwaltung: Hauptschlüssel (ADMIN_TOKEN) oder einer der 3 Inhaber-Zugänge
   const masterOk = (given) => {
@@ -88,8 +108,9 @@ export function createApp(config, db) {
     return { role: 'owner', name: a.name };
   }
 
-  const throttle = (bucket, req, max, windowMs) => {
-    const retry = limit(bucket, clientIp(req), max, windowMs);
+  const throttle = (bucket, reqOrKey, max, windowMs, isKey = false) => {
+    if (!config.rateLimits) return;
+    const retry = limit(bucket, isKey ? reqOrKey : clientIp(reqOrKey), max, windowMs);
     if (retry) {
       const e = new HttpError(429, 'Zu viele Anfragen. Bitte warte einen Moment.');
       e.retryAfter = retry;
@@ -141,11 +162,18 @@ export function createApp(config, db) {
       if (b === 'overview' && !c && method === 'GET') return json(res, 200, { role: who.role, name: who.name, ...store.overview() }), true;
       if (b === 'teachers' && !d) {
         if (!c && method === 'GET') return json(res, 200, { teachers: store.allTeachers() }), true;
-        if (!c && method === 'POST') {
-          const body = await readJson(req);
-          return json(res, 201, { key: store.createTeacher(body.name) }), true;
-        }
         if (c && method === 'DELETE') return store.deleteTeacher(Number(c)), json(res, 200, { deleted: true }), true;
+      }
+      if (b === 'teachers' && c && d === 'status' && method === 'POST') {
+        const body = await readJson(req);
+        const { teacher, newlyApproved } = store.setTeacherStatus(Number(c), body.status);
+        if (newlyApproved && teacher.email) mailer.queue({ to: teacher.email, ...mails.approved({ name: teacher.name, link: link('/dashboard/') }) });
+        return json(res, 200, { status: teacher.status }), true;
+      }
+      if (b === 'newsletter.csv' && !c && method === 'GET') {
+        const rows = [['Name', 'E-Mail', 'Angemeldet am'], ...store.newsletterList().map((r) => [r.name, r.email, r.newsletter_at])];
+        res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="newsletter.csv"', 'Cache-Control': 'no-store' });
+        return res.end(rowsToCsv(rows)), true;
       }
       if (b === 'classes') {
         if (!c && method === 'GET') return json(res, 200, { classes: store.allClasses().map((x) => ({ ...x, displayCode: formatCode(x.code) })) }), true;
@@ -177,14 +205,87 @@ export function createApp(config, db) {
       return false;
     }
 
-    // --- Lehrkräfte ---
-    if (a === 'teachers' && !b && method === 'POST') {
-      throttle('teacher-create', req, 5, 3600_000);
-      if (config.adminToken && req.headers['x-admin-token'] !== config.adminToken) {
-        throw new HttpError(403, 'Für das Anlegen eines Schlüssels wird ein Admin-Token benötigt.');
+    // --- Konten der Lehrkräfte ---
+    if (a === 'auth') {
+      const generic = { message: 'Wir haben dir eine E-Mail geschickt. Schau auch im Spam-Ordner nach.' };
+
+      if (b === 'register' && method === 'POST') {
+        throttle('register', req, 5, 3600_000);
+        const body = await readJson(req);
+        if (body.website) return json(res, 202, generic), true; // Honigtopf-Feld für Bots
+        const r = await store.register(body);
+        const t = r.teacher ?? r.existing;
+        if (r.teacher || t.status === 'pending_email') {
+          const token = store.createEmailToken(t.id, 'verify', 48 * 3600_000);
+          mailer.queue({ to: t.email, ...mails.verify({ name: t.name, link: link(`/dashboard/#/verify/${token}`), newsletter: !!t.newsletter }) });
+        } else {
+          mailer.queue({ to: t.email, ...mails.alreadyRegistered({ link: link('/dashboard/') }) });
+        }
+        return json(res, 202, generic), true;
       }
-      const body = await readJson(req);
-      return json(res, 201, { key: store.createTeacher(body.name) }), true;
+
+      if (b === 'verify' && method === 'POST') {
+        throttle('verify', req, 20, 3600_000);
+        const body = await readJson(req);
+        const r = store.verifyEmail(body.token);
+        if (!r) throw new HttpError(400, 'Der Bestätigungslink ist abgelaufen oder wurde schon benutzt. Melde dich an oder registriere dich neu.');
+        if (r.becamePending) {
+          for (const to of config.notifyEmails) mailer.queue({ to, ...mails.newTeacher({ name: r.teacher.name, email: r.teacher.email, link: link('/admin/') }) });
+        }
+        return json(res, 200, { status: r.teacher.status }), true;
+      }
+
+      if (b === 'login' && method === 'POST') {
+        throttle('login', req, 30, 15 * 60_000);
+        const body = await readJson(req);
+        throttle('login-mail', String(body.email ?? '').toLowerCase().slice(0, 120), 8, 15 * 60_000, true);
+        const t = await store.checkLogin(body.email, body.password);
+        if (!t) throw new HttpError(401, 'E-Mail oder Passwort stimmt nicht.');
+        if (t.status === 'pending_email') throw new HttpError(403, 'Bitte bestätige zuerst deine E-Mail-Adresse. Den Link haben wir dir geschickt.', 'pending_email');
+        if (t.status === 'pending_approval') throw new HttpError(403, 'Deine E-Mail-Adresse ist bestätigt. Wir schalten dein Konto frei, sobald wir es geprüft haben. Du bekommst dann eine E-Mail.', 'pending_approval');
+        if (t.status !== 'approved') throw new HttpError(403, 'Dieses Konto ist gesperrt.', 'blocked');
+        const token = store.createSession(t.id, SESSION_DAYS * 86400_000);
+        res.setHeader('Set-Cookie', sessionCookie(req, token, SESSION_DAYS * 86400));
+        return json(res, 200, store.accountView(t)), true;
+      }
+
+      if (b === 'logout' && method === 'POST') {
+        sameOrigin(req);
+        store.deleteSession(cookies(req)[COOKIE]);
+        res.setHeader('Set-Cookie', sessionCookie(req, '', 0));
+        return json(res, 200, { ok: true }), true;
+      }
+
+      if (b === 'me' && !c) {
+        throttle('auth', req, 120, 60_000);
+        const t = teacherAuth(req);
+        if (method === 'GET') return json(res, 200, store.accountView(t)), true;
+        if (method === 'PATCH') return json(res, 200, store.updateAccount(t, await readJson(req))), true;
+      }
+
+      if (b === 'forgot' && method === 'POST') {
+        throttle('forgot', req, 5, 3600_000);
+        const body = await readJson(req);
+        const t = store.teacherByEmail(body.email);
+        if (t && t.email_verified_at && t.status !== 'blocked') {
+          const token = store.createEmailToken(t.id, 'reset', 3600_000);
+          mailer.queue({ to: t.email, ...mails.reset({ name: t.name, link: link(`/dashboard/#/reset/${token}`) }) });
+        }
+        return json(res, 202, { message: 'Wenn es zu dieser Adresse ein Konto gibt, haben wir eine E-Mail geschickt.' }), true;
+      }
+
+      if (b === 'reset' && method === 'POST') {
+        throttle('reset', req, 10, 3600_000);
+        const body = await readJson(req);
+        if (typeof body.password !== 'string' || body.password.length < 10 || body.password.length > 200) {
+          throw new HttpError(400, 'Das Passwort braucht mindestens 10 Zeichen.');
+        }
+        const t = store.consumeEmailToken(body.token, 'reset');
+        if (!t) throw new HttpError(400, 'Der Link ist abgelaufen oder wurde schon benutzt. Fordere einen neuen an.');
+        await store.setPassword(t.id, body.password);
+        return json(res, 200, { ok: true }), true;
+      }
+      return false;
     }
 
     if (a === 'me' && !b && method === 'GET') {
@@ -312,7 +413,7 @@ export function createApp(config, db) {
       if (res.headersSent) return res.destroy();
       if (err instanceof HttpError) {
         const extra = err.retryAfter ? { 'Retry-After': String(err.retryAfter) } : {};
-        return json(res, err.status, { error: err.message }, extra);
+        return json(res, err.status, { error: err.message, ...(err.code ? { code: err.code } : {}) }, extra);
       }
       console.error(err);
       json(res, 500, { error: 'Interner Fehler.' });
@@ -322,5 +423,5 @@ export function createApp(config, db) {
   const server = http.createServer(handler);
   server.requestTimeout = 15_000;
   server.headersTimeout = 10_000;
-  return { server, store };
+  return { server, store, mailer };
 }

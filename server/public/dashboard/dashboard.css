@@ -73,3 +73,10 @@ summary{cursor:pointer;font-weight:600}
 .back{display:inline-block;margin:6px 0 18px;font-weight:600}
 @media print{.top,.foot,.tools,.back,button{display:none!important}body{background:#fff}.panel{break-inside:avoid}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.tabs{display:flex;gap:8px;margin:0 0 20px}
+.tabs button{border:1.5px solid #b9cdbd;background:none;border-radius:40px;padding:9px 18px;color:var(--ink);font-weight:600}
+.tabs button[aria-selected=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+input[type=email]{width:100%;font:inherit;padding:13px 16px;border:2px solid #b9cdbd;border-radius:16px;background:var(--cream);color:var(--ink)}
+input[type=checkbox]{width:18px;height:18px;vertical-align:-3px;accent-color:var(--green)}
+label{margin-bottom:7px}

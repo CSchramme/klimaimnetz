@@ -18,6 +18,21 @@ export function loadConfig(env = process.env) {
     adminToken: env.ADMIN_TOKEN || '',
     // Nur hinter einem Reverse-Proxy (nginx/Apache) auf "1" setzen.
     trustProxy: env.TRUST_PROXY === '1',
+    // Öffentliche Adresse für Links in E-Mails, z. B. https://klimaimnetz.de
+    baseUrl: (env.BASE_URL || `http://localhost:${Number(env.PORT) || 3000}`).replace(/\/+$/, ''),
+    // E-Mail-Versand (SMTP). Ohne SMTP_HOST werden E-Mails nur ins Serverlog geschrieben.
+    smtp: {
+      host: env.SMTP_HOST || '',
+      port: Number(env.SMTP_PORT) || (env.SMTP_SECURE === '1' ? 465 : 587),
+      secure: env.SMTP_SECURE === '1', // true = TLS von Anfang an (Port 465); sonst STARTTLS wenn angeboten
+      user: env.SMTP_USER || '',
+      pass: env.SMTP_PASS || '',
+      from: env.MAIL_FROM || 'klimaimnetz.de <no-reply@klimaimnetz.de>',
+    },
+    // Wer eine Nachricht bekommt, wenn eine Lehrkraft auf Freischaltung wartet (kommagetrennt).
+    notifyEmails: (env.ADMIN_NOTIFY_EMAIL || '').split(',').map((x) => x.trim()).filter(Boolean),
+    // Nur für Tests: Rate-Limits ausschalten (RATE_LIMITS=off).
+    rateLimits: env.RATE_LIMITS !== 'off',
     // Antworten werden nach so vielen Tagen automatisch gelöscht (0 = nie).
     retentionDays: Number(env.RETENTION_DAYS ?? 365),
   };
