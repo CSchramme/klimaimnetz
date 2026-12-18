@@ -1,0 +1,21 @@
+# Schutz für Dateien, die nie öffentlich sein dürfen.
+# Greift, wenn Apache ausliefert. Besser ist zusätzlich ein leerer Dokumentenstamm (Ordner "public").
+Options -Indexes
+
+<IfModule mod_alias.c>
+    RedirectMatch 404 ^/(server|klimaimnetz-data|node_modules|tmp)(/|$)
+    RedirectMatch 404 ^/\.(?!well-known)
+    RedirectMatch 404 ^/(app\.js|README\.md|plesk-startup\.cjs)$
+</IfModule>
+
+<IfModule mod_authz_core.c>
+    <FilesMatch "\.(db|db-wal|db-shm|sqlite|env|log)$">
+        Require all denied
+    </FilesMatch>
+</IfModule>
+<IfModule !mod_authz_core.c>
+    <FilesMatch "\.(db|db-wal|db-shm|sqlite|env|log)$">
+        Order Allow,Deny
+        Deny from all
+    </FilesMatch>
+</IfModule>

@@ -44,7 +44,7 @@ Der Node-Server liefert auch die Website selbst aus (`/` = neueste Version, `/ve
 2. Repo per **Git** in die Domain ziehen (Plesk → Git) oder per FTP hochladen, sodass `app.js` direkt im Anwendungsordner liegt.
 3. Einstellungen in der Node.js-Ansicht:
    - **Anwendungsstammverzeichnis:** der Ordner mit `app.js` (z. B. `/httpdocs`)
-   - **Dokumentenstamm:** ein **leerer Unterordner**, z. B. `public` (anlegen). Das ist wichtig: Plesk liefert alle Dateien im Dokumentenstamm direkt aus. Liegt dort das ganze Projekt, sind Quellcode und die Datenbank per URL abrufbar. Mit leerem Ordner geht alles an Node, und Node gibt nur `/`, `/versions/`, `/dashboard/`, `/admin/` und `/api/` heraus.
+   - **Dokumentenstamm:** der **leere Unterordner `public`** (liegt schon im Repo). Das ist wichtig: Plesk liefert alle Dateien im Dokumentenstamm direkt aus. Liegt dort das ganze Projekt, sind Quellcode und die Datenbank per URL abrufbar. Mit leerem Ordner geht alles an Node, und Node gibt nur `/`, `/versions/`, `/dashboard/`, `/admin/` und `/api/` heraus.
    - **Anwendungsstartdatei:** `app.js`
    - **Anwendungsmodus:** production
    - **Benutzerdefinierte Umgebungsvariablen** (Vorlage: `server/.env.example`):

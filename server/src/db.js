@@ -76,7 +76,18 @@ const NEW_TEACHER_COLUMNS = [
 ];
 
 export function openDb(file) {
-  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (file !== ':memory:') {
+    const dir = path.dirname(file);
+    fs.mkdirSync(dir, { recursive: true });
+    // Falls der Ordner versehentlich öffentlich ausgeliefert wird: Apache darf nichts herausgeben.
+    try {
+      fs.writeFileSync(
+        path.join(dir, '.htaccess'),
+        '<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n',
+        { flag: 'wx' },
+      );
+    } catch {}
+  }
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);
   const have = new Set(db.prepare('PRAGMA table_info(teachers)').all().map((c) => c.name));
