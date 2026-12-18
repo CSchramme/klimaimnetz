@@ -2,10 +2,11 @@ import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createStore, computeStats, toCsv, HttpError } from './store.js';
+import crypto from 'node:crypto';
 import { createLimiter, normalizeCode, formatCode } from './security.js';
 import { sendFile } from './static.js';
 import { listVersions, archivePage } from './versions.js';
-import { CATEGORIES, FACTORS, MAX_MINUTES } from './config.js';
+import { CATEGORIES, FACTORS, MAX_MINUTES, MAX_OWNERS } from './config.js';
 
 const MAX_BODY = 8 * 1024;
 
@@ -67,6 +68,26 @@ export function createApp(config, db) {
     return t;
   }
 
+  // Verwaltung: Hauptschlüssel (ADMIN_TOKEN) oder einer der 3 Inhaber-Zugänge
+  const masterOk = (given) => {
+    const t = config.adminToken;
+    if (!t || t.length < 12 || typeof given !== 'string') return false;
+    const a = crypto.createHash('sha256').update(given).digest();
+    const b = crypto.createHash('sha256').update(t).digest();
+    return crypto.timingSafeEqual(a, b);
+  };
+  function adminAuth(req) {
+    if (!config.adminToken || config.adminToken.length < 12) {
+      throw new HttpError(503, 'Die Verwaltung ist abgeschaltet. Setze auf dem Server die Variable ADMIN_TOKEN (mindestens 12 Zeichen).');
+    }
+    const m = /^Bearer (\S+)$/.exec(req.headers.authorization || '');
+    const key = m && m[1];
+    if (key && masterOk(key)) return { role: 'master', name: 'Hauptschlüssel' };
+    const a = key && store.adminFromKey(key);
+    if (!a) throw new HttpError(401, 'Verwaltungs-Schlüssel fehlt oder ist ungültig.');
+    return { role: 'owner', name: a.name };
+  }
+
   const throttle = (bucket, req, max, windowMs) => {
     const retry = limit(bucket, clientIp(req), max, windowMs);
     if (retry) {
@@ -111,6 +132,49 @@ export function createApp(config, db) {
         const body = await readJson(req);
         return json(res, 201, store.submit(cls, body)), true;
       }
+    }
+
+    // --- Verwaltung (Inhaber) ---
+    if (a === 'admin') {
+      throttle('admin', req, 60, 60_000);
+      const who = adminAuth(req);
+      if (b === 'overview' && !c && method === 'GET') return json(res, 200, { role: who.role, name: who.name, ...store.overview() }), true;
+      if (b === 'teachers' && !d) {
+        if (!c && method === 'GET') return json(res, 200, { teachers: store.allTeachers() }), true;
+        if (!c && method === 'POST') {
+          const body = await readJson(req);
+          return json(res, 201, { key: store.createTeacher(body.name) }), true;
+        }
+        if (c && method === 'DELETE') return store.deleteTeacher(Number(c)), json(res, 200, { deleted: true }), true;
+      }
+      if (b === 'classes') {
+        if (!c && method === 'GET') return json(res, 200, { classes: store.allClasses().map((x) => ({ ...x, displayCode: formatCode(x.code) })) }), true;
+        if (c) {
+          const cls = store.publicClass(normalizeCode(c));
+          if (!d && method === 'GET') return json(res, 200, classDetail(cls)), true;
+          if (!d && method === 'PATCH') {
+            const body = await readJson(req);
+            store.updateClass(cls, body);
+            return json(res, 200, classDetail(store.publicClass(cls.code))), true;
+          }
+          if (!d && method === 'DELETE') return store.deleteClass(cls), json(res, 200, { deleted: true }), true;
+          if (d === 'responses' && method === 'DELETE') return json(res, 200, { deleted: store.clearResponses(cls) }), true;
+          if (d === 'export.csv' && method === 'GET') {
+            res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="klasse-${cls.code}.csv"`, 'Cache-Control': 'no-store' });
+            return res.end(toCsv(cls, store.responses(cls))), true;
+          }
+        }
+      }
+      if (b === 'access') {
+        if (who.role !== 'master') throw new HttpError(403, 'Zugänge verwalten kann nur der Hauptschlüssel.');
+        if (!c && method === 'GET') return json(res, 200, { max: MAX_OWNERS, owners: store.listOwners() }), true;
+        if (!c && method === 'POST') {
+          const body = await readJson(req);
+          return json(res, 201, { key: store.createOwner(body.name) }), true;
+        }
+        if (c && method === 'DELETE') return store.deleteOwner(Number(c)), json(res, 200, { deleted: true }), true;
+      }
+      return false;
     }
 
     // --- Lehrkräfte ---
@@ -196,6 +260,16 @@ export function createApp(config, db) {
         const dashDir = path.join(config.publicDir, 'dashboard');
         const headers = { 'Content-Security-Policy': DASH_CSP, 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex' };
         if (sendFile(res, dashDir, rel, { head, headers })) return;
+      }
+
+      if (p === '/admin') {
+        res.writeHead(301, { Location: '/admin/' });
+        return res.end();
+      }
+      if (p.startsWith('/admin/')) {
+        const rel = p.slice('/admin/'.length) || 'index.html';
+        const headers = { 'Content-Security-Policy': DASH_CSP, 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex' };
+        if (sendFile(res, path.join(config.publicDir, 'admin'), rel, { head, headers })) return;
       }
 
       if (p === '/versions') {

@@ -1,4 +1,4 @@
-import { CATEGORIES, FACTORS, MAX_MINUTES } from './config.js';
+import { CATEGORIES, FACTORS, MAX_MINUTES, MAX_OWNERS } from './config.js';
 import { generateClassCode, generateKey, generateReceipt, sha256 } from './security.js';
 
 const now = () => new Date().toISOString();
@@ -49,6 +49,30 @@ export function createStore(db) {
     deleteResponse: db.prepare('DELETE FROM responses WHERE class_id = ? AND id = ?'),
     clearResponses: db.prepare('DELETE FROM responses WHERE class_id = ?'),
     purgeOld: db.prepare('DELETE FROM responses WHERE created_at < ?'),
+    // Verwaltung
+    adminByHash: db.prepare('SELECT * FROM admins WHERE key_hash = ?'),
+    touchAdmin: db.prepare('UPDATE admins SET last_seen = ? WHERE id = ?'),
+    listAdmins: db.prepare('SELECT id, name, created_at, last_seen FROM admins ORDER BY id'),
+    countAdmins: db.prepare('SELECT COUNT(*) AS n FROM admins'),
+    insertAdmin: db.prepare('INSERT INTO admins (key_hash, name, created_at) VALUES (?, ?, ?)'),
+    deleteAdmin: db.prepare('DELETE FROM admins WHERE id = ?'),
+    totals: db.prepare(`SELECT
+      (SELECT COUNT(*) FROM teachers) AS teachers,
+      (SELECT COUNT(*) FROM classes) AS classes,
+      (SELECT COUNT(*) FROM classes WHERE is_open = 1) AS open_classes,
+      (SELECT COUNT(*) FROM responses) AS responses,
+      (SELECT COUNT(*) FROM responses WHERE created_at >= ?) AS responses_7d,
+      (SELECT AVG(co2_g) FROM responses) AS avg_co2`),
+    allTeachers: db.prepare(`SELECT t.id, t.name, t.created_at,
+      (SELECT COUNT(*) FROM classes c WHERE c.teacher_id = t.id) AS classes,
+      (SELECT COUNT(*) FROM responses r JOIN classes c ON c.id = r.class_id WHERE c.teacher_id = t.id) AS responses,
+      (SELECT MAX(r.updated_at) FROM responses r JOIN classes c ON c.id = r.class_id WHERE c.teacher_id = t.id) AS last_activity
+      FROM teachers t ORDER BY t.id DESC`),
+    deleteTeacher: db.prepare('DELETE FROM teachers WHERE id = ?'),
+    allClasses: db.prepare(`SELECT c.*, t.name AS teacher_name,
+      (SELECT COUNT(*) FROM responses r WHERE r.class_id = c.id) AS response_count,
+      (SELECT AVG(co2_g) FROM responses r WHERE r.class_id = c.id) AS avg_co2
+      FROM classes c JOIN teachers t ON t.id = c.teacher_id ORDER BY c.created_at DESC, c.id DESC`),
   };
 
   const classView = (c, count) => ({
@@ -154,6 +178,52 @@ export function createStore(db) {
 
     clearResponses(c) {
       return Number(q.clearResponses.run(c.id).changes);
+    },
+
+    // ---- Verwaltung (Inhaber) ----
+    adminFromKey(key) {
+      if (typeof key !== 'string' || key.length < 20 || key.length > 80) return null;
+      const a = q.adminByHash.get(sha256(key));
+      if (a) q.touchAdmin.run(now(), a.id);
+      return a ?? null;
+    },
+    listOwners() {
+      return q.listAdmins.all().map((a) => ({ id: a.id, name: a.name, createdAt: a.created_at, lastSeen: a.last_seen }));
+    },
+    createOwner(name) {
+      const clean = String(name ?? '').trim().replace(/\s+/g, ' ');
+      if (clean.length < 1 || clean.length > 60) throw new HttpError(400, 'Der Name braucht 1 bis 60 Zeichen.');
+      if (q.countAdmins.get().n >= MAX_OWNERS) throw new HttpError(400, `Es sind höchstens ${MAX_OWNERS} Zugänge möglich. Entferne zuerst einen.`);
+      const key = generateKey().replace('lk_', 'ik_');
+      q.insertAdmin.run(sha256(key), clean, now());
+      return key;
+    },
+    deleteOwner(id) {
+      if (!Number.isInteger(id) || q.deleteAdmin.run(id).changes === 0) throw new HttpError(404, 'Zugang nicht gefunden.');
+    },
+    overview() {
+      const t = q.totals.get(new Date(Date.now() - 7 * 86400_000).toISOString());
+      return {
+        teachers: t.teachers,
+        classes: t.classes,
+        openClasses: t.open_classes,
+        responses: t.responses,
+        responsesLast7Days: t.responses_7d,
+        avgCo2G: t.avg_co2 == null ? null : round1(t.avg_co2),
+      };
+    },
+    allTeachers() {
+      return q.allTeachers.all().map((t) => ({ id: t.id, name: t.name, createdAt: t.created_at, classes: t.classes, responses: t.responses, lastActivity: t.last_activity }));
+    },
+    deleteTeacher(id) {
+      if (!Number.isInteger(id) || q.deleteTeacher.run(id).changes === 0) throw new HttpError(404, 'Lehrkraft nicht gefunden.');
+    },
+    allClasses() {
+      return q.allClasses.all().map((c) => ({
+        ...classView(c, c.response_count),
+        teacher: c.teacher_name,
+        avgCo2G: c.avg_co2 == null ? null : round1(c.avg_co2),
+      }));
     },
 
     purgeOlderThan(days) {

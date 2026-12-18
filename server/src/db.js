@@ -13,6 +13,14 @@ CREATE TABLE IF NOT EXISTS teachers (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS admins (
+  id         INTEGER PRIMARY KEY,
+  key_hash   TEXT NOT NULL UNIQUE,
+  name       TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  last_seen  TEXT
+);
+
 CREATE TABLE IF NOT EXISTS classes (
   id         INTEGER PRIMARY KEY,
   code       TEXT NOT NULL UNIQUE,

@@ -16,6 +16,14 @@ server/                              Node.js-Backend + Lehrkräfte-Dashboard
 
 Datenschutz: keine Namen, keine IP in der Datenbank, Beleg und Schlüssel nur als SHA-256-Hash gespeichert. Antworten werden nach `RETENTION_DAYS` (365) gelöscht. Die Datenschutzerklärung in v0.9.0 ist angepasst, enthält aber einen markierten Prüfhinweis für den Schuleinsatz.
 
+## Verwaltung für die Inhaber (`/admin/`)
+
+Eigenes Dashboard für die Inhaber der Seite: Übersicht (Lehrkräfte, Klassen, Antworten), alle Lehrkräfte und Klassen, Klassen schließen/löschen/als CSV laden, Lehrkräfte einladen oder löschen.
+
+- **Hauptschlüssel:** die Umgebungsvariable `ADMIN_TOKEN` (mind. 12 Zeichen). Ohne sie ist `/admin/` abgeschaltet. Mit ihm meldet man sich unter `/admin/` an.
+- **3 Zugänge für Inhaber:** Im Reiter „Zugänge“ legt der Hauptschlüssel bis zu 3 persönliche Schlüssel an (`ik_…`, einmalig sichtbar). Sie sehen alles, können aber keine Zugänge verwalten. Entfernte Schlüssel gelten sofort nicht mehr.
+- Ist `ADMIN_TOKEN` gesetzt, können sich Lehrkräfte nicht mehr selbst registrieren. Neue Lehrkräfte lädst du in der Verwaltung ein und gibst ihnen den Schlüssel.
+
 ## Starten
 
 Voraussetzung: Node.js ≥ 22.13 (nutzt das eingebaute `node:sqlite`, **keine npm-Pakete nötig**).
@@ -63,6 +71,7 @@ Neue Website-Versionen: Ordner `versions/vX.Y.Z/` mit `index.html` und `changelo
 | GET | `/api/join/:code` | öffentlich: Klassenname, offen/geschlossen |
 | POST | `/api/join/:code/responses` | öffentlich: `{streaming, scrolling, videocalls, receipt?}` (Minuten 0–720) |
 | POST | `/api/teachers` | Schlüssel erzeugen (mit `ADMIN_TOKEN`: Header `X-Admin-Token`) |
+| * | `/api/admin/...` | Verwaltung: Hauptschlüssel oder Inhaber-Zugang als Bearer |
 | GET | `/api/me` | Lehrkraft: eigene Klassen |
 | POST | `/api/classes` | Lehrkraft: `{name}` |
 | GET/PATCH/DELETE | `/api/classes/:code` | Lehrkraft: Details + Auswertung / `{name?, open?}` / löschen |

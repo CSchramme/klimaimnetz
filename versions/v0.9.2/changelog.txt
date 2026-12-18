@@ -1,0 +1,2 @@
+Schrittanzeige nur mit Zahlen
+Die vier Schritte des CO₂-Checks zeigen nur noch Zahlen statt Beschriftungen. Screenreader lesen die Namen weiter vor.

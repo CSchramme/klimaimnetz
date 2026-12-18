@@ -13,7 +13,8 @@ export function loadConfig(env = process.env) {
     versionsDir: path.join(root, 'versions'),
     publicDir: path.resolve(here, '..', 'public'),
     dbFile: env.DB_FILE || path.join(here, '..', 'data', 'klimaimnetz.db'),
-    // Wenn gesetzt, braucht das Anlegen neuer Lehrkräfte-Schlüssel diesen Token.
+    // Hauptschlüssel der Verwaltung (mind. 12 Zeichen). Ohne ihn ist /admin/ abgeschaltet.
+    // Gleichzeitig nötig, um neue Lehrkräfte-Schlüssel anzulegen, wenn er gesetzt ist.
     adminToken: env.ADMIN_TOKEN || '',
     // Nur hinter einem Reverse-Proxy (nginx/Apache) auf "1" setzen.
     trustProxy: env.TRUST_PROXY === '1',
@@ -27,3 +28,4 @@ export function loadConfig(env = process.env) {
 export const FACTORS = { streaming: 60, scrolling: 15, videocalls: 40 };
 export const CATEGORIES = Object.keys(FACTORS);
 export const MAX_MINUTES = 720;
+export const MAX_OWNERS = 3; // Zugänge für Inhaber

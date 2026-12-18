@@ -1,0 +1,9 @@
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 24px}
+.tabs button{border:1.5px solid #b9cdbd;background:none;border-radius:40px;padding:9px 18px;color:var(--ink);font-weight:600}
+.tabs button[aria-selected=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.slot{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border:1px solid var(--line);border-radius:18px;padding:14px 18px;background:#fffef9}
+.slot+.slot{margin-top:10px}
+.slot.free{border-style:dashed;color:var(--soft)}
+.slot .nm{font-weight:700;flex:1;min-width:140px}
+td.l,th.l{text-align:left}
+td .code{font-size:18px;letter-spacing:.05em}
