@@ -28,6 +28,21 @@ npm test
 
 Der Node-Server liefert auch die Website selbst aus (`/` = neueste Version, `/versions/` = Archiv mit allen alten Ständen), verhält sich dabei wie `index.php`. Konfiguration über Umgebungsvariablen, siehe `server/.env.example`.
 
+## Plesk (Node.js-Erweiterung)
+
+1. Domain → **Node.js** → aktivieren. **Node.js-Version 22** wählen (mindestens 22.13).
+2. Repo per **Git** in die Domain ziehen (Plesk → Git) oder per FTP hochladen, sodass `app.js` direkt im Anwendungsordner liegt.
+3. Einstellungen in der Node.js-Ansicht:
+   - **Anwendungsstammverzeichnis:** der Ordner mit `app.js` (z. B. `/httpdocs`)
+   - **Dokumentenstamm:** ein leerer Unterordner, z. B. `/httpdocs/public` (anlegen). So liefert Apache/nginx nicht die alte `index.php` aus, sondern alles geht an Node.
+   - **Anwendungsstartdatei:** `app.js`
+   - **Anwendungsmodus:** production
+   - **Benutzerdefinierte Umgebungsvariablen:** `TRUST_PROXY=1`, `ADMIN_TOKEN=<langer Zufallswert>`, optional `DB_FILE=/var/www/vhosts/<domain>/klimaimnetz-data/klimaimnetz.db` (Ordner außerhalb von httpdocs, überlebt Neu-Deployments)
+4. **NPM install** ist nicht nötig (keine Pakete). Auf **Anwendung neu starten** klicken.
+5. Prüfen: `https://<domain>/healthz`, `/dashboard/`, `/versions/`.
+
+Hinweis: Der Ordner `server/data` (Standard-Datenbankort) darf nicht beim Deployment gelöscht werden. Mit `DB_FILE` außerhalb des Repos ist das ausgeschlossen.
+
 ## Betrieb neben dem PHP-System
 
 Variante A: Node übernimmt alles (empfohlen). Reverse-Proxy auf `127.0.0.1:3000`, `TRUST_PROXY=1` setzen.
